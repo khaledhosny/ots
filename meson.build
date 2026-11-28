@@ -310,6 +310,22 @@ memory_stream_test = executable('memory_stream_test',
 test('memory_stream_test', memory_stream_test)
 
 
+if get_option('graphite')
+  graphite_test = executable('graphite_test',
+    'tests/graphite_test.cc',
+    include_directories: include_directories(['include']),
+    link_with: libots,
+    dependencies: gtest,
+    override_options: ['cpp_std=c++17'],
+  )
+
+  test('graphite_test', graphite_test,
+    env: ['OTS_TEST_FONT=' + meson.current_source_dir() / 'tests/fonts/good/0c4afb23b983bbab65c39869b81ca1dfb90c0258.ttf'],
+    suite: 'graphite',
+  )
+endif
+
+
 vdmx_test = executable('vdmx_test',
   'tests/vdmx_test.cc',
   include_directories: include_directories(['include']),

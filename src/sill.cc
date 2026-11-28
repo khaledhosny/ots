@@ -6,7 +6,6 @@
 
 #include "feat.h"
 #include <cmath>
-#include <unordered_set>
 
 namespace ots {
 
@@ -42,28 +41,25 @@ bool OpenTypeSILL::Parse(const uint8_t* data, size_t length) {
     }
   }
 
-  std::unordered_set<size_t> unverified;
   //this->entries.resize(static_cast<unsigned long>(this->numLangs) + 1, this);
   for (unsigned long i = 0; i <= this->numLangs; ++i) {
     this->entries.emplace_back(this);
     LanguageEntry& entry = this->entries[i];
     if (!entry.ParsePart(table)) {
-      return Drop("Failed to read entries[%u]", i);
+      return Drop("Failed to read entries[%lu]", i);
     }
-    for (unsigned j = 0; j < entry.numSettings; ++j) {
-      size_t offset = entry.offset + j * 8;
-      if (offset < entry.offset || offset > length) {
+    if (entry.numSettings > 0) {
+      const size_t max_offset = static_cast<size_t>(entry.offset) +
+                                static_cast<size_t>(entry.numSettings - 1u) * 8;
+      if (max_offset > length) {
         return DropGraphite("Invalid LangFeatureSetting offset %zu/%zu",
-                            offset, length);
+                            max_offset, length);
       }
-      unverified.insert(offset);
-        // need to verify that this LanguageEntry points to valid
-        // LangFeatureSetting
     }
   }
 
+  const size_t settings_offset = table.offset();
   while (table.remaining()) {
-    unverified.erase(table.offset());
     LangFeatureSetting setting(this);
     if (!setting.ParsePart(table)) {
       return Drop("Failed to read a LangFeatureSetting");
@@ -71,8 +67,23 @@ bool OpenTypeSILL::Parse(const uint8_t* data, size_t length) {
     settings.push_back(setting);
   }
 
-  if (!unverified.empty()) {
-    return Drop("%zu incorrect offsets into settings", unverified.size());
+  // LangFeatureSetting records are 8 bytes starting at settings_offset.
+  for (const LanguageEntry& entry : this->entries) {
+    if (entry.numSettings == 0) {
+      continue;
+    }
+    const size_t entry_offset = entry.offset;
+    if (entry_offset < settings_offset ||
+        (entry_offset - settings_offset) % 8 != 0) {
+      return Drop("Invalid LangFeatureSetting offset %u", entry.offset);
+    }
+    const size_t start_index = (entry_offset - settings_offset) / 8;
+    if (start_index > this->settings.size() ||
+        static_cast<size_t>(entry.numSettings) >
+            this->settings.size() - start_index) {
+      return Drop("Invalid LangFeatureSetting range %u+%u", entry.offset,
+                  entry.numSettings);
+    }
   }
   if (table.remaining()) {
     return Warning("%zu bytes unparsed", table.remaining());
