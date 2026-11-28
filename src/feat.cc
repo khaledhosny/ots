@@ -33,7 +33,6 @@ bool OpenTypeFEAT::Parse(const uint8_t* data, size_t length) {
     Warning("Nonzero reserved2");
   }
 
-  std::unordered_set<size_t> unverified;
   //this->features.resize(this->numFeat, this);
   for (unsigned i = 0; i < this->numFeat; ++i) {
     this->features.emplace_back(this);
@@ -42,20 +41,46 @@ bool OpenTypeFEAT::Parse(const uint8_t* data, size_t length) {
       return DropGraphite("Failed to read features[%u]", i);
     }
     this->feature_ids.insert(feature.id);
-    for (unsigned j = 0; j < feature.numSettings; ++j) {
-      size_t offset = feature.offset + j * 4;
-      if (offset < feature.offset || offset > length) {
-        return DropGraphite("Invalid FeatSettingDefn offset %zu/%zu",
-                            offset, length);
-      }
-      unverified.insert(offset);
-        // need to verify that this FeatureDefn points to valid
-        // FeatureSettingDefn
+    if (feature.numSettings > 0 &&
+        (feature.offset > length ||
+         static_cast<size_t>(feature.numSettings - 1u) >
+             (length - feature.offset) / 4)) {
+      return DropGraphite("Invalid FeatSettingDefn offset %u/%zu",
+                          feature.offset, length);
     }
   }
 
+  // FeatureSettingDefn records are 4 bytes starting at settings_offset;
+  // check each range directly and mark referenced settings via used_diff.
+  const size_t settings_offset = table.offset();
+  const size_t num_settings = table.remaining() / 4;
+  std::vector<int32_t> used_diff(num_settings + 1, 0);
+  for (const FeatureDefn& feature : this->features) {
+    if (feature.numSettings == 0) {
+      continue;
+    }
+    if (feature.offset < settings_offset ||
+        (feature.offset - settings_offset) % 4 != 0) {
+      return DropGraphite("Invalid FeatSettingDefn offset %u", feature.offset);
+    }
+    const size_t start_index = (feature.offset - settings_offset) / 4;
+    if (start_index > num_settings ||
+        static_cast<size_t>(feature.numSettings) > num_settings - start_index) {
+      return DropGraphite("Invalid FeatSettingDefn range %u+%u", feature.offset,
+                          feature.numSettings);
+    }
+    ++used_diff[start_index];
+    --used_diff[start_index + feature.numSettings];
+  }
+
+  int32_t active_uses = 0;
+  size_t setting_index = 0;
   while (table.remaining()) {
-    bool used = unverified.erase(table.offset());
+    bool used = false;
+    if (setting_index < num_settings) {
+      active_uses += used_diff[setting_index++];
+      used = active_uses > 0;
+    }
     FeatureSettingDefn featSetting(this);
     if (!featSetting.ParsePart(table, used)) {
       return DropGraphite("Failed to read a FeatureSettingDefn");
@@ -63,10 +88,6 @@ bool OpenTypeFEAT::Parse(const uint8_t* data, size_t length) {
     featSettings.push_back(featSetting);
   }
 
-  if (!unverified.empty()) {
-    return DropGraphite("%zu incorrect offsets into featSettings",
-                        unverified.size());
-  }
   if (table.remaining()) {
     return Warning("%zu bytes unparsed", table.remaining());
   }
