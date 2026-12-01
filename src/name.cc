@@ -5,8 +5,6 @@
 #include "name.h"
 
 #include <algorithm>
-#include <cstring>
-#include <cctype>
 #include <limits>
 
 // name - Naming Table
@@ -17,7 +15,10 @@ namespace {
 // We disallow characters outside the URI spec "unreserved characters"
 // set; any chars outside this set will be replaced by underscore.
 bool AllowedInPsName(char c) {
-  return isalnum(c) || std::strchr("-._~", c);
+  return (c >= 'A' && c <= 'Z') ||
+         (c >= 'a' && c <= 'z') ||
+         (c >= '0' && c <= '9') ||
+         c == '-' || c == '.' || c == '_' || c == '~';
 }
 
 bool SanitizePsNameAscii(std::string& name) {
@@ -44,7 +45,7 @@ bool SanitizePsNameUtf16Be(std::string& name) {
       return false;
     }
     if (!AllowedInPsName(name[i+1])) {
-      name[i] = '_';
+      name[i+1] = '_';
     }
   }
   return true;
