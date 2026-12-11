@@ -114,8 +114,11 @@ bool OpenTypeKERN::Parse(const uint8_t *data, size_t length) {
           !table.ReadS16(&kerning_pair.value)) {
         return Error("Failed to read subtable %d kerning pair %d", i, j);
       }
+      // left is promoted to int, so left << 16 is undefined for glyph ids of
+      // 0x8000 and above.
       const uint32_t current_pair
-          = (kerning_pair.left << 16) + kerning_pair.right;
+          = (static_cast<uint32_t>(kerning_pair.left) << 16) +
+            kerning_pair.right;
       if (j != 0 && current_pair <= last_pair) {
         // Many free fonts don't follow this rule, so we don't call OTS_FAILURE
         // in order to support these fonts.
