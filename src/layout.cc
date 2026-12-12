@@ -312,7 +312,10 @@ bool ParseCoverageFormat2(const ots::Font *font,
     return OTS_FAILURE_MSG("bad range count: %u", range_count);
   }
   uint16_t last_end = 0;
-  uint16_t last_start_coverage_index = 0;
+  // This is the coverage index the next range must start at. The format
+  // stores it in a uint16, so keep the running total in a wider type and
+  // reject a table that would carry it past the end of that range.
+  unsigned last_start_coverage_index = 0;
   for (unsigned i = 0; i < range_count; ++i) {
     uint16_t start = 0;
     uint16_t end = 0;
@@ -335,6 +338,10 @@ bool ParseCoverageFormat2(const ots::Font *font,
     }
     last_end = end;
     last_start_coverage_index += end - start + 1;
+    if (last_start_coverage_index > std::numeric_limits<uint16_t>::max()) {
+      return OTS_FAILURE_MSG("coverage table covers too many glyphs: %u",
+                             last_start_coverage_index);
+    }
   }
 
   if (expected_num_glyphs &&
