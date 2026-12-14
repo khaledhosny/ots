@@ -780,14 +780,21 @@ Buffer OpenTypeGLYF::GetGlyphBufferSection(
   const unsigned gly_offset = loca_offsets[glyph_id];
   // The LOCA parser checks that these values are monotonic
   const unsigned gly_length = loca_offsets[glyph_id + 1] - loca_offsets[glyph_id];
+
+  // The LOCA parser does not check the offsets against the glyph data, so this
+  // one can still be past the end of the table. Check it before it is used to
+  // form a pointer, which an empty glyph does as well: computing a pointer
+  // beyond the end of the table is undefined even when nothing is read through
+  // it. One past the end is allowed, as that is where an empty glyph at the end
+  // of the table sits.
+  if (gly_offset > length) {
+    Error("Glyph %d offset %d too high %ld", glyph_id, gly_offset, length);
+    return null_buffer;
+  }
+
   if (!gly_length) {
     // this glyph has no outline (e.g. the space character)
     return Buffer(data + gly_offset, 0);
-  }
-
-  if (gly_offset >= length) {
-    Error("Glyph %d offset %d too high %ld", glyph_id, gly_offset, length);
-    return null_buffer;
   }
   // Since these are unsigned types, the compiler is not allowed to assume
   // that they never overflow.
