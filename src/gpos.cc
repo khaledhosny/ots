@@ -138,7 +138,8 @@ bool ParseAnchorTable(const ots::Font *font,
 }
 
 bool ParseMarkArrayTable(const ots::Font *font,
-                         const uint8_t *data, const size_t length) {
+                         const uint8_t *data, const size_t length,
+                         const uint16_t class_count) {
   ots::Buffer subtable(data, length);
 
   uint16_t mark_count = 0;
@@ -158,8 +159,12 @@ bool ParseMarkArrayTable(const ots::Font *font,
         !subtable.ReadU16(&offset_mark_anchor)) {
       return OTS_FAILURE_MSG("Can't read mark table %d", i);
     }
-    // |class_value| may take arbitrary values including 0 here so we don't
-    // check the value.
+    // |class_value| indexes the anchor array of every record of the base,
+    // ligature or mark2 array, each of which holds |class_count| anchor
+    // offsets, so it has to be smaller than |class_count|. Class 0 is valid.
+    if (class_value >= class_count) {
+      return OTS_FAILURE_MSG("Bad mark class %d >= %d for mark table %d", class_value, class_count, i);
+    }
     if (offset_mark_anchor < mark_records_end ||
         offset_mark_anchor >= length) {
       return OTS_FAILURE_MSG("Bad mark anchor offset %d for mark table %d", offset_mark_anchor, i);
@@ -427,7 +432,7 @@ bool ParseMarkToAttachmentSubtables(const ots::Font *font,
     return OTS_FAILURE_MSG("Bad mark array offset %d", offset_mark_array);
   }
   if (!ParseMarkArrayTable(font, data + offset_mark_array,
-                           length - offset_mark_array)) {
+                           length - offset_mark_array, class_count)) {
     return OTS_FAILURE_MSG("Failed to parse mark array");
   }
 

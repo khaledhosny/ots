@@ -335,6 +335,20 @@ variations_test = executable('variations_test',
 test('variations_test', variations_test)
 
 
+gpos_test = executable('gpos_test',
+  'tests/gpos_test.cc',
+  include_directories: include_directories(['include']),
+  link_with: libots,
+  dependencies: gtest,
+  override_options: ['cpp_std=c++17'],
+)
+
+test('gpos_test', gpos_test,
+  env: ['OTS_TEST_FONT=' + meson.current_source_dir() / 'tests/fonts/good/00ae3c2b1b7718361fc76ee31da97253057b15b7.ttf'],
+  suite: 'gpos',
+)
+
+
 foreach file_name : bad_fonts
   test(file_name, ots_sanitize,
     args: meson.current_source_dir() / 'tests' / file_name,
