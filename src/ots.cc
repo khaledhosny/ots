@@ -621,8 +621,8 @@ bool ProcessGeneric(ots::FontFile *header,
   uint32_t uncompressed_sum = 0;
 
   for (unsigned i = 0; i < font->num_tables; ++i) {
-    // the tables must be sorted by tag (when taken as big-endian numbers).
-    // This also remove the possibility of duplicate tables.
+    // the tables should be sorted by tag (when taken as big-endian numbers),
+    // but we only warn about that; duplicate tags are rejected below.
     if (i) {
       const uint32_t this_tag = tables[i].tag;
       const uint32_t prev_tag = tables[i - 1].tag;
@@ -716,6 +716,14 @@ bool ProcessGeneric(ots::FontFile *header,
   std::map<uint32_t, ots::TableEntry> table_map;
   for (unsigned i = 0; i < font->num_tables; ++i) {
     table_map[tables[i].tag] = tables[i];
+  }
+
+  // A font uses one table per tag, so a second record for a tag the directory
+  // already holds is ambiguous: which of them the font ends up with would
+  // depend on the order the records are visited in, and the tag can be parsed
+  // and added to the font twice.
+  if (table_map.size() != font->num_tables) {
+    return OTS_FAILURE_MSG_HDR("duplicate tag in the table directory");
   }
 
   ots::Arena arena;
