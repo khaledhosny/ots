@@ -345,8 +345,19 @@ struct TableEntry {
   uint32_t uncompressed_length;
   uint32_t chksum;
 
+  // FontFile::tables is keyed by the whole record, so that fonts of a
+  // collection reuse a parsed table only when they point at the same table
+  // and not merely when they use the same tag.
   bool operator<(const TableEntry& other) const {
-    return tag < other.tag;
+    if (tag != other.tag)
+      return tag < other.tag;
+    if (offset != other.offset)
+      return offset < other.offset;
+    if (length != other.length)
+      return length < other.length;
+    if (uncompressed_length != other.uncompressed_length)
+      return uncompressed_length < other.uncompressed_length;
+    return chksum < other.chksum;
   }
 };
 
