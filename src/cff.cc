@@ -357,7 +357,11 @@ bool ParseDictDataNumber(ots::Buffer &table, uint8_t b0,
           !table.ReadU8(&b4)) {
         return OTS_FAILURE();
       }
-      result = static_cast<int32_t>((b1 << 24) + (b2 << 16) + (b3 << 8) + b4);
+      // b1 is promoted to int, so b1 << 24 is undefined once its top bit is
+      // set. Build the value in unsigned arithmetic instead.
+      result = static_cast<int32_t>((static_cast<uint32_t>(b1) << 24) +
+                                    (static_cast<uint32_t>(b2) << 16) +
+                                    (static_cast<uint32_t>(b3) << 8) + b4);
       operands.push_back(Operand(result));
       return true;
 
