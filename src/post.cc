@@ -51,7 +51,7 @@ bool OpenTypePOST::Parse(const uint8_t *data, size_t length) {
   }
 
   OpenTypeMAXP* maxp = static_cast<OpenTypeMAXP*>
-    (GetFont()->GetTable(OTS_TAG_MAXP));
+    (GetFont()->GetTypedTable(OTS_TAG_MAXP));
   if (!maxp) {
     return Error("Missing required maxp table");
   }
