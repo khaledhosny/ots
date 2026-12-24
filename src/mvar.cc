@@ -59,6 +59,14 @@ bool OpenTypeMVAR::Parse(const uint8_t* data, size_t length) {
       Warning("Unexpected item variation store");
     }
   } else {
+    // The value records start right after the header and occupy
+    // valueRecordCount records of valueRecordSize bytes each. Reject
+    // the table if they extend beyond its end: the loop below only
+    // reads the first eight bytes of each record, so a truncated
+    // record would otherwise be accepted and serialized verbatim.
+    if (table.offset() + size_t(valueRecordCount) * valueRecordSize > length) {
+      return DropVariations("Value records extend beyond table");
+    }
     if (itemVariationStoreOffset < table.offset() || itemVariationStoreOffset > length) {
       return DropVariations("Invalid item variation store offset");
     }
