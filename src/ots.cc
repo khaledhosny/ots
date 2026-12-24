@@ -851,8 +851,16 @@ bool ProcessGeneric(ots::FontFile *header,
 
   size_t head_table_offset = 0;
   for (const auto &it : table_map) {
-    uint32_t input_offset = it.second.offset;
-    const auto &ot = header->table_entries.find(input_offset);
+    // A table that was dropped while parsing this font is not serialized,
+    // even if an earlier font of a collection serialized a table at the
+    // same input offset.
+    if (!font->GetTable(it.first)) {
+      continue;
+    }
+    const auto input_record = std::make_tuple(it.second.offset, it.second.tag,
+                                              it.second.length,
+                                              it.second.uncompressed_length);
+    const auto &ot = header->table_entries.find(input_record);
     if (ot != header->table_entries.end()) {
       ots::TableEntry out = ot->second;
       if (out.tag == OTS_TAG('h','e','a','d')) {
@@ -889,7 +897,7 @@ bool ProcessGeneric(ots::FontFile *header,
         }
         out.chksum = output->chksum();
         out_tables.push_back(out);
-        header->table_entries[input_offset] = out;
+        header->table_entries[input_record] = out;
       }
     }
   }
