@@ -224,6 +224,7 @@ bool ParseVariationData(const Font* font, const uint8_t* data, size_t length,
   const uint16_t INTERMEDIATE_REGION = 0x4000;
   const uint16_t TUPLE_INDEX_MASK    = 0x0FFF;
 
+  size_t serializedDataSize = 0;
   for (unsigned i = 0; i < tupleVariationCount; i++) {
     uint16_t variationDataSize;
     uint16_t tupleIndex;
@@ -232,6 +233,7 @@ bool ParseVariationData(const Font* font, const uint8_t* data, size_t length,
         !subtable.ReadU16(&tupleIndex)) {
       return OTS_FAILURE_MSG("Failed to read tuple variation header");
     }
+    serializedDataSize += variationDataSize;
 
     if (tupleIndex & EMBEDDED_PEAK_TUPLE) {
       for (unsigned axis = 0; axis < axisCount; axis++) {
@@ -285,6 +287,16 @@ bool ParseVariationData(const Font* font, const uint8_t* data, size_t length,
         return OTS_FAILURE_MSG("Tuple index out of range");
       }
     }
+  }
+
+  // The serialized data block follows the tuple variation headers, and
+  // the variationDataSize fields give the size of each tuple's data within
+  // it, so the block must lie within the table. (An empty tuple list has
+  // no serialized data, and its dataOffset is not meaningful.)
+  if (tupleVariationCount > 0 &&
+      (dataOffset < subtable.offset() ||
+       serializedDataSize > length - dataOffset)) {
+    return OTS_FAILURE_MSG("Serialized variation data out of bounds");
   }
 
   // TODO: we don't attempt to interpret the serialized data block
