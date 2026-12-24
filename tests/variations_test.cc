@@ -5,6 +5,7 @@
 #include "variations.h"
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -111,6 +112,90 @@ TEST_F(DeltaSetIndexMapTest, DropsTruncatedHeader) {
   std::vector<uint8_t> map = Format1Map(kOneByteEntries, 4, 0);
   map.resize(5);  // One byte short of a 32-bit mapCount.
   EXPECT_FALSE(Parse(map));
+}
+
+
+// Variation data: uint16 tupleVariationCount, uint16 dataOffset, then a
+// header per tuple (uint16 variationDataSize, uint16 tupleIndex, plus a
+// peak coordinate for an embedded-peak tuple), then |data_size| bytes of
+// serialized data. Tuple indices here refer to shared tuple 0, except for
+// the embedded-peak flag (0x8000).
+std::vector<uint8_t> VariationData(
+    uint16_t data_offset,
+    const std::vector<std::pair<uint16_t, uint16_t>>& tuples,
+    size_t data_size) {
+  std::vector<uint8_t> data = {
+      static_cast<uint8_t>(tuples.size() >> 8),
+      static_cast<uint8_t>(tuples.size() & 0xff),
+      static_cast<uint8_t>(data_offset >> 8),
+      static_cast<uint8_t>(data_offset & 0xff)};
+  for (const auto& tuple : tuples) {
+    data.push_back(static_cast<uint8_t>(tuple.first >> 8));
+    data.push_back(static_cast<uint8_t>(tuple.first & 0xff));
+    data.push_back(static_cast<uint8_t>(tuple.second >> 8));
+    data.push_back(static_cast<uint8_t>(tuple.second & 0xff));
+    if (tuple.second & 0x8000) {
+      data.push_back(0x40);  // peak coordinate 1.0 for the single axis
+      data.push_back(0x00);
+    }
+  }
+  data.resize(data.size() + data_size);
+  return data;
+}
+
+// ParseVariationData only uses the font to report failures.
+class VariationDataTest : public ::testing::Test {
+ protected:
+  VariationDataTest() : font(&file) {
+    file.context = &context;
+  }
+
+  bool Parse(const std::vector<uint8_t>& data) {
+    // One axis, one shared tuple.
+    return ots::ParseVariationData(&font, data.data(), data.size(), 1, 1);
+  }
+
+  SilentContext context;
+  ots::FontFile file;
+  ots::Font font;
+};
+
+TEST_F(VariationDataTest, KeepsValidData) {
+  EXPECT_TRUE(Parse(VariationData(8, {{4, 0}}, 4)));
+}
+
+TEST_F(VariationDataTest, KeepsEmptyTupleList) {
+  EXPECT_TRUE(Parse(VariationData(0, {}, 0)));
+}
+
+TEST_F(VariationDataTest, KeepsSizesThatExactlyFillData) {
+  EXPECT_TRUE(Parse(VariationData(12, {{2, 0}, {2, 0}}, 4)));
+}
+
+TEST_F(VariationDataTest, KeepsEmbeddedPeakTuple) {
+  EXPECT_TRUE(Parse(VariationData(10, {{2, 0x8000}}, 2)));
+}
+
+// The serialized data must not overlap the tuple variation headers.
+TEST_F(VariationDataTest, DropsDataOffsetIntoHeaders) {
+  EXPECT_FALSE(Parse(VariationData(4, {{4, 0}}, 4)));
+}
+
+TEST_F(VariationDataTest, DropsEmbeddedPeakDataOffsetIntoHeaders) {
+  EXPECT_FALSE(Parse(VariationData(8, {{2, 0x8000}}, 2)));
+}
+
+// The declared variationDataSize must fit in the bytes after dataOffset.
+TEST_F(VariationDataTest, DropsOversizedVariationData) {
+  EXPECT_FALSE(Parse(VariationData(8, {{0xffff, 0}}, 4)));
+}
+
+TEST_F(VariationDataTest, DropsVariationDataSizesSummingPastEnd) {
+  EXPECT_FALSE(Parse(VariationData(12, {{3, 0}, {3, 0}}, 4)));
+}
+
+TEST_F(VariationDataTest, DropsDataAtEndWithNonZeroSize) {
+  EXPECT_FALSE(Parse(VariationData(8, {{1, 0}}, 0)));
 }
 
 }  // namespace
