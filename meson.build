@@ -334,6 +334,16 @@ variations_test = executable('variations_test',
 
 test('variations_test', variations_test)
 
+mvar_test = executable('mvar_test',
+  'tests/mvar_test.cc',
+  include_directories: include_directories(['include', 'src']),
+  link_with: libots,
+  dependencies: gtest,
+  override_options: ['cpp_std=c++17'],
+)
+
+test('mvar_test', mvar_test)
+
 
 foreach file_name : bad_fonts
   test(file_name, ots_sanitize,
