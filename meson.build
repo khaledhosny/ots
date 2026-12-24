@@ -335,6 +335,17 @@ variations_test = executable('variations_test',
 test('variations_test', variations_test)
 
 
+colr_test = executable('colr_test',
+  'tests/colr_test.cc',
+  include_directories: include_directories(['include', 'src']),
+  link_with: libots,
+  dependencies: gtest,
+  override_options: ['cpp_std=c++17'],
+)
+
+test('colr_test', colr_test)
+
+
 foreach file_name : bad_fonts
   test(file_name, ots_sanitize,
     args: meson.current_source_dir() / 'tests' / file_name,

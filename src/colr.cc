@@ -52,7 +52,21 @@ struct colrState
 
   uint16_t numGlyphs;  // from maxp
   uint16_t numPaletteEntries;  // from CPAL
+
+  // Total color stops parsed so far, across all color lines.
+  uint32_t totalColorStops = 0;
 };
+
+// Color lines are memoized by address above, but that does not bound the
+// total work: many gradient paints can point at distinct, overlapping
+// color lines (e.g. shifted by one byte into a shared run of 0xff bytes,
+// where each header declares 65535 stops over the same tail), so a small
+// table can make ParseColorLine re-read the same stops millions of times.
+// Cap the total number of stops parsed for the table. A million stops is
+// far more than any legitimate font needs (each stop occupies at least
+// six bytes in a non-overlapping table), while keeping the worst-case
+// parsing work proportional to a bounded constant.
+constexpr uint32_t kMaxTotalColorStops = 1024 * 1024;
 
 // std::set<T>::contains isn't available until C++20, so we use this instead
 // for better compatibility with old compilers.
@@ -91,6 +105,11 @@ bool ParseColorLine(const ots::Font* font,
 
   if (extend != EXTEND_PAD && extend != EXTEND_REPEAT && extend != EXTEND_REFLECT) {
     OTS_WARNING("Unknown color-line extend mode %u", extend);
+  }
+
+  state.totalColorStops += numColorStops;
+  if (state.totalColorStops > kMaxTotalColorStops) {
+    return OTS_FAILURE_MSG("Too many color stops in COLR table");
   }
 
   for (auto i = 0u; i < numColorStops; ++i) {
