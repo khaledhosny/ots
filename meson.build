@@ -334,6 +334,19 @@ variations_test = executable('variations_test',
 
 test('variations_test', variations_test)
 
+hvar_vvar_test = executable('hvar_vvar_test',
+  'tests/hvar_vvar_test.cc',
+  include_directories: include_directories(['include']),
+  link_with: libots,
+  dependencies: gtest,
+  override_options: ['cpp_std=c++17'],
+)
+
+test('hvar_vvar_test', hvar_vvar_test,
+  env: ['OTS_TEST_FONT=' + meson.current_source_dir() / 'tests/fonts/good/84df123947f7f5f9a5456e755f91bef963b1dd7c.otf'],
+  suite: 'variations',
+)
+
 
 foreach file_name : bad_fonts
   test(file_name, ots_sanitize,
