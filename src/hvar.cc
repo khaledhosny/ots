@@ -35,10 +35,20 @@ bool OpenTypeHVAR::Parse(const uint8_t* data, size_t length) {
     return DropVariations("Unknown table version");
   }
 
-  if (itemVariationStoreOffset > length ||
-      advanceWidthMappingOffset > length ||
-      lsbMappingOffset > length ||
-      rsbMappingOffset > length) {
+  // Subtable offsets must not point into the table header (or, for the
+  // item variation store, be zero); the table is serialized verbatim, so
+  // an offset aliasing the header would be passed through as-is. The
+  // mapping offsets may be zero to indicate that no mapping is present.
+  const size_t headerSize = table.offset();
+  if (itemVariationStoreOffset < headerSize ||
+      itemVariationStoreOffset >= length ||
+      (advanceWidthMappingOffset &&
+       (advanceWidthMappingOffset < headerSize ||
+        advanceWidthMappingOffset >= length)) ||
+      (lsbMappingOffset &&
+       (lsbMappingOffset < headerSize || lsbMappingOffset >= length)) ||
+      (rsbMappingOffset &&
+       (rsbMappingOffset < headerSize || rsbMappingOffset >= length))) {
     return DropVariations("Invalid subtable offset");
   }
 
