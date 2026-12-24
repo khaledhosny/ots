@@ -17,6 +17,7 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <tuple>
 
 #include "opentype-sanitiser.h"
 
@@ -355,7 +356,12 @@ struct FontFile {
 
   OTSContext *context;
   std::map<TableEntry, Table*> tables;
-  std::map<uint32_t, TableEntry> table_entries;
+  // Serialized tables available for reuse by later fonts of a collection,
+  // keyed by the whole input record (offset, tag, length and
+  // uncompressed_length): a different table that merely shares the input
+  // offset of an earlier font's table must not reuse its output record.
+  std::map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>, TableEntry>
+      table_entries;
 };
 
 }  // namespace ots
