@@ -4,6 +4,8 @@ good_fonts = [
   'fonts/good/029c6e2623f5b255ba10e2e3b0f17711ad8aa966.ttf',
   'fonts/good/02d99e81593bcabce56b6a589254e8bc77e00208.otf',
   'fonts/good/068aaf44acba22aa769fc7023b9b575fdf72c530.otf',
+  # WOFF2 totalSfntSize omits the SFNT header and table directory.
+  'fonts/good/0797a97c9a83cecc30aba1431c218a0a9d9497b1.woff2',
   'fonts/good/0c4afb23b983bbab65c39869b81ca1dfb90c0258.ttf',
   'fonts/good/0e16ec5ab94d3992bba42a9177b159113ede1485.ttf',
   'fonts/good/0fc088827bbe36bfb3fb6c3d8b59f66cb234dfb3.ttf',
