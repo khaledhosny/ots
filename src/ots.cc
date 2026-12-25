@@ -551,7 +551,9 @@ bool ProcessWOFF2(ots::FontFile *header,
 
   std::string buf(decompressed_size, 0);
   woff2::WOFF2StringOut out(&buf);
-  out.SetMaxSize(decompressed_size);
+  // WOFF2 totalSfntSize is an estimate. Reconstructing transformed tables
+  // can produce a larger SFNT, so bound the decoder by the actual limits.
+  out.SetMaxSize(std::min<size_t>(output->size(), OTS_MAX_DECOMPRESSED_FILE_SIZE));
   if (!woff2::ConvertWOFF2ToTTF(data, length, &out)) {
     return OTS_FAILURE_MSG_HDR("Failed to convert WOFF 2.0 font to SFNT");
   }
