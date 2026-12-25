@@ -5,6 +5,7 @@
 #include "cmap.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <utility>
 #include <vector>
@@ -400,16 +401,15 @@ bool OpenTypeCMAP::Parse31013(const uint8_t *data, size_t length,
   return true;
 }
 
-bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format) {
+bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
+                             uint16_t format, uint32_t num_glyphs) {
+  // Formats 14 and 15 differ only in the width of the glyph IDs.
   const bool extended = format == 15;
-  const auto* maxp = GetFont()->GetMaxp();
-  if (!maxp) return Error("Missing glyph profile for UVS mapping");
+  const size_t mapping_size = extended ? 6 : 5;
   this->uvs_format = format;
+
   // Unicode Variation Selector table
   ots::Buffer subtable(data, length);
-
-  // Format 14 tables are simple. We parse these and fully serialise them
-  // later.
 
   // Skip format (USHORT) and length (ULONG)
   if (!subtable.Skip(6)) {
@@ -421,11 +421,12 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
     return Error("Can't read number of records in cmap subtable");
   }
   if (num_records == 0 || num_records > kMaxCMAPSelectorRecords) {
-    return Error("Bad format 14 subtable records count %d", num_records);
+    return Error("Bad format %d subtable records count %d", format, num_records);
   }
 
   std::vector<ots::OpenTypeCMAPSubtableVSRecord>& records
       = this->subtable_0_5_14;
+  records.clear();
   records.resize(num_records);
 
   for (unsigned i = 0; i < num_records; ++i) {
@@ -462,9 +463,20 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
     }
   }
 
+  // Several records may share a UVS table. Each distinct table is parsed
+  // once and kept by the first record that names it; records that reuse the
+  // offset keep empty vectors and Serialize() writes the table once. The
+  // distinct tables must also fit in the subtable together, so that they
+  // don't overlap and the parsed data stays proportional to the input.
+  std::map<uint32_t, size_t> default_uvs_ends;
+  std::map<uint32_t, size_t> non_default_uvs_ends;
+  size_t uvs_bytes = 0;
+
   for (unsigned i = 0; i < num_records; ++i) {
     // Checks default UVS table
-    if (records[i].default_offset) {
+    if (default_uvs_ends.count(records[i].default_offset)) {
+      subtable.set_offset(default_uvs_ends[records[i].default_offset]);
+    } else if (records[i].default_offset) {
       subtable.set_offset(records[i].default_offset);
       uint32_t num_ranges = 0;
       if (!subtable.ReadU32(&num_ranges)) {
@@ -472,6 +484,10 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
       }
       if (num_ranges == 0 || subtable.remaining() / 4 < num_ranges) {
         return Error("Bad number of ranges (%d) in record %d", num_ranges, i);
+      }
+      uvs_bytes += 4 + 4 * static_cast<size_t>(num_ranges);
+      if (uvs_bytes > length) {
+        return Error("Overlapping UVS tables in record %d", i);
       }
 
       uint32_t last_unicode_value = 0;
@@ -495,17 +511,24 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
         }
         last_unicode_value = check_value;
       }
+      default_uvs_ends[records[i].default_offset] = subtable.offset();
     }
 
     // Checks non default UVS table
-    if (records[i].non_default_offset) {
+    if (non_default_uvs_ends.count(records[i].non_default_offset)) {
+      subtable.set_offset(non_default_uvs_ends[records[i].non_default_offset]);
+    } else if (records[i].non_default_offset) {
       subtable.set_offset(records[i].non_default_offset);
       uint32_t num_mappings = 0;
       if (!subtable.ReadU32(&num_mappings)) {
         return Error("Can't read number of mappings in variation selector record %d", i);
       }
-      if (num_mappings == 0 || subtable.remaining() / (extended ? 6 : 5) < num_mappings) {
+      if (num_mappings == 0 || subtable.remaining() / mapping_size < num_mappings) {
         return Error("Bad number of mappings (%d) in variation selector record %d", num_mappings, i);
+      }
+      uvs_bytes += 4 + mapping_size * num_mappings;
+      if (uvs_bytes > length) {
+        return Error("Overlapping UVS tables in record %d", i);
       }
 
       uint32_t last_unicode_value = 0;
@@ -521,9 +544,11 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
           return Error("Can't read mapping %d in variation selector record %d", j, i);
         }
         if (!extended) mappings[j].glyph_id = glyph_id;
-        if (mappings[j].glyph_id >= maxp->num_glyphs ||
-            mappings[j].glyph_id == 0 || mappings[j].unicode_value == 0) {
+        if (mappings[j].glyph_id == 0 || mappings[j].unicode_value == 0) {
           return Error("Bad mapping (%04X -> %d) in mapping %d of variation selector %d", mappings[j].unicode_value, mappings[j].glyph_id, j, i);
+        }
+        if (mappings[j].glyph_id >= num_glyphs) {
+          return Error("Glyph id too high (%d >= %d) in mapping %d of variation selector %d", mappings[j].glyph_id, num_glyphs, j, i);
         }
         if (mappings[j].unicode_value > kUnicodeUpperLimit) {
           return Error("Invalid Unicode value (%04X > %04X) in mapping %d of variation selector %d", mappings[j].unicode_value, kUnicodeUpperLimit, j, i);
@@ -534,6 +559,7 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
         }
         last_unicode_value = mappings[j].unicode_value;
       }
+      non_default_uvs_ends[records[i].non_default_offset] = subtable.offset();
     }
   }
 
@@ -544,7 +570,8 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length, uint16_t format
   return true;
 }
 
-bool OpenTypeCMAP::Parse100(const uint8_t *data, size_t length) {
+bool OpenTypeCMAP::Parse100(const uint8_t *data, size_t length,
+                            uint32_t num_glyphs) {
   // Mac Roman table
   ots::Buffer subtable(data, length);
 
@@ -565,6 +592,9 @@ bool OpenTypeCMAP::Parse100(const uint8_t *data, size_t length) {
     uint8_t glyph_id = 0;
     if (!subtable.ReadU8(&glyph_id)) {
       return Error("Can't read glyph id at array[%ld] in cmap subtable", i);
+    }
+    if (glyph_id >= num_glyphs) {
+      return Error("Glyph id too high (%d >= %d) at array[%ld] in cmap subtable", glyph_id, num_glyphs, i);
     }
     this->subtable_1_0_0.push_back(glyph_id);
   }
@@ -743,7 +773,7 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
   //   0             1            4       (Unicode 1.1)
   //   0             3            4       (Unicode BMP)
   //   0             3            12      (Unicode UCS-4)
-  //   0             5            14      (Unicode Variation Sequences)
+  //   0             5            14, 15  (Unicode Variation Sequences)
   //   1             0            0       (Mac Roman)
   //   3             0            4       (MS Symbol)
   //   3             1            4       (MS Unicode BMP)
@@ -760,7 +790,21 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
   //    exists, the 0-3-12 table is ignored.
   //
 
+  // Any number of encoding records may point to the same subtable (see the
+  // overlap check above). Parse a given subtable only once per platform and
+  // encoding: parsing it again would only redo the same work, and a cmap with
+  // tens of thousands of identical records would take a very long time.
+  std::set<std::pair<uint32_t, uint32_t> > parsed_subtables;
+
   for (unsigned i = 0; i < num_tables; ++i) {
+    const uint32_t platform_encoding =
+        (static_cast<uint32_t>(subtable_headers[i].platform) << 16) |
+        subtable_headers[i].encoding;
+    if (!parsed_subtables.insert(std::make_pair(
+            platform_encoding, subtable_headers[i].offset)).second) {
+      continue;
+    }
+
     if (subtable_headers[i].platform == 0) {
       // Unicode platform
 
@@ -792,8 +836,10 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
       } else if ((subtable_headers[i].encoding == 5) &&
                  (subtable_headers[i].format == 14 || subtable_headers[i].format == 15)) {
         if (!Parse0514(data + subtable_headers[i].offset,
-                       subtable_headers[i].length, subtable_headers[i].format)) {
-          return Error("Failed to parse format 14 cmap subtable %d", i);
+                       subtable_headers[i].length, subtable_headers[i].format,
+                       num_glyphs)) {
+          return Error("Failed to parse format %d cmap subtable %d",
+                       subtable_headers[i].format, i);
         }
       }
     } else if (subtable_headers[i].platform == 1) {
@@ -803,7 +849,7 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
           (subtable_headers[i].format == 0)) {
         // parse and output the 1-0-0 table.
         if (!Parse100(data + subtable_headers[i].offset,
-                      subtable_headers[i].length)) {
+                      subtable_headers[i].length, num_glyphs)) {
           return OTS_FAILURE();
         }
       }
@@ -907,7 +953,9 @@ bool OpenTypeCMAP::Serialize(OTSStream *out) {
       }
     }
     for (unsigned i = 0; i < num_records; ++i) {
-      if (records[i].default_offset) {
+      // An empty vector means the table is shared with an earlier record,
+      // which has already written it (see Parse0514()).
+      if (records[i].default_offset && !records[i].ranges.empty()) {
         const std::vector<ots::OpenTypeCMAPSubtableVSRange> &ranges
             = records[i].ranges;
         const unsigned num_ranges = ranges.size();
@@ -922,7 +970,7 @@ bool OpenTypeCMAP::Serialize(OTSStream *out) {
           }
         }
       }
-      if (records[i].non_default_offset) {
+      if (records[i].non_default_offset && !records[i].mappings.empty()) {
         const std::vector<ots::OpenTypeCMAPSubtableVSMapping> &mappings
             = records[i].mappings;
         const unsigned num_mappings = mappings.size();
@@ -938,6 +986,11 @@ bool OpenTypeCMAP::Serialize(OTSStream *out) {
           }
         }
       }
+    }
+    // The last table written need not be the last one in the subtable when
+    // tables are shared, so move past the whole subtable explicitly.
+    if (!out->Seek(offset_0514 + this->subtable_0_5_14_length)) {
+      return OTS_FAILURE();
     }
   }
 

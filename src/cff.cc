@@ -126,8 +126,13 @@ bool ParseIndex(ots::Buffer &table, ots::CFFIndex &index, bool cff2 = false) {
     return OTS_FAILURE();
   }
 
-  const uint64_t array_size = (static_cast<uint64_t>(index.count) + 1) * index.off_size;
-  if (array_size > table.remaining()) return OTS_FAILURE();
+  // A CFF2 count can be 32 bits. Check the full array size before adding
+  // it to the current offset, even on platforms with 32-bit size_t.
+  const uint64_t array_size =
+      (static_cast<uint64_t>(index.count) + 1) * index.off_size;
+  if (array_size > table.remaining()) {
+    return OTS_FAILURE();
+  }
   const size_t object_data_offset = table.offset() + static_cast<size_t>(array_size);
 
   for (unsigned i = 0; i <= index.count; ++i) {  // '<=' is not a typo.

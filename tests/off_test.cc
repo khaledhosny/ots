@@ -258,18 +258,33 @@ TEST_F(OFFTest, ExtendedOutlinesAndCompositeGlyphIDs) {
   auto* loca = new ots::OpenTypeLOCA(&font, OTS_TAG_LOCA_EXT);
   ASSERT_TRUE(loca->Parse(offsets.data(), offsets.size()));
   Add(loca);
+  auto* hhea = new ots::OpenTypeHHEA(&font, OTS_TAG_HHEA_EXT);
+  hhea->num_metrics = 1;
+  Add(hhea);
+  Bytes metrics(4 + 65536 * 2, 0);
+  auto* hmtx = new ots::OpenTypeHMTX(&font, OTS_TAG_HMTX_EXT);
+  ASSERT_TRUE(hmtx->Parse(metrics.data(), metrics.size()));
+  Add(hmtx);
+
   Bytes outlines;
   U16(outlines, 0xffff);
   for (unsigned i = 0; i < 4; ++i) U16(outlines, 0);
   U16(outlines, 0x2002); U24(outlines, 65536);
   U16(outlines, 0); outlines.resize(20);
   U16(outlines, 1);
-  for (unsigned i = 0; i < 4; ++i) U16(outlines, 0);
+  // The points are at x = 0, so repairing xMin must shift glyph 65536's
+  // side bearing in HMTX without touching glyph zero.
+  U16(outlines, 1); U16(outlines, 0); U16(outlines, 1); U16(outlines, 0);
   U16(outlines, 3); U16(outlines, 0);
   outlines.insert(outlines.end(), {0x31, 0xb0, 0xb0, 0x31});
   outlines.resize(40);
   ots::OpenTypeGLYF glyf(&font, OTS_TAG_GLYF_EXT);
-  EXPECT_TRUE(glyf.Parse(outlines.data(), outlines.size()));
+  ASSERT_TRUE(glyf.Parse(outlines.data(), outlines.size()));
+  ots::ExpandingMemoryStream out(metrics.size(), metrics.size());
+  ASSERT_TRUE(hmtx->Serialize(&out));
+  ASSERT_EQ(metrics.size(), static_cast<size_t>(out.Tell()));
+  metrics[metrics.size() - 2] = metrics.back() = 0xff;  // -1
+  EXPECT_EQ(0, memcmp(metrics.data(), out.get(), metrics.size()));
 }
 
 TEST_F(OFFTest, ExtendedGlyphVariations) {

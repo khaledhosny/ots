@@ -56,7 +56,7 @@ class OpenTypeCMAP : public Table {
   const uint8_t *subtable_0_3_4_data;
   size_t subtable_0_3_4_length;
 
-  // Platform 0, Encoding 5, Format 14, Unicode Variation Sequence table.
+  // Platform 0, Encoding 5, Formats 14 and 15, Unicode Variation Sequence table.
   uint16_t uvs_format = 14;
   size_t subtable_0_5_14_length;
   std::vector<OpenTypeCMAPSubtableVSRecord> subtable_0_5_14;
@@ -79,8 +79,9 @@ class OpenTypeCMAP : public Table {
                     size_t length, uint32_t num_glyphs);
   bool Parse31012(const uint8_t *data, size_t length, uint32_t num_glyphs);
   bool Parse31013(const uint8_t *data, size_t length, uint32_t num_glyphs);
-  bool Parse0514(const uint8_t *data, size_t length, uint16_t format);
-  bool Parse100(const uint8_t *data, size_t length);
+  bool Parse0514(const uint8_t *data, size_t length, uint16_t format,
+                 uint32_t num_glyphs);
+  bool Parse100(const uint8_t *data, size_t length, uint32_t num_glyphs);
 };
 
 }  // namespace ots
