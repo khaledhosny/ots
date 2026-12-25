@@ -6,7 +6,6 @@
 
 #include <cstring>
 #include <cmath>
-#include <limits>
 #include <utility>
 #include <vector>
 
@@ -127,20 +126,14 @@ bool ParseIndex(ots::Buffer &table, ots::CFFIndex &index, bool cff2 = false) {
     return OTS_FAILURE();
   }
 
-  // For CFF the count is a 16-bit value, so (count + 1) * off_size is less than
-  // ((64k + 1) * 4) and cannot overflow. For CFF2 the count is read with ReadU32
-  // and can be up to 2^32-1, so the multiplication must be done in size_t and
-  // guarded against overflow (which matters on 32-bit platforms).
-  if (index.count > std::numeric_limits<size_t>::max() / index.off_size - 1) {
+  // A CFF2 count can be 32 bits. Check the full array size before adding
+  // it to the current offset, even on platforms with 32-bit size_t.
+  const uint64_t array_size =
+      (static_cast<uint64_t>(index.count) + 1) * index.off_size;
+  if (array_size > table.remaining()) {
     return OTS_FAILURE();
   }
-  const size_t array_size = (static_cast<size_t>(index.count) + 1) * index.off_size;
-  const size_t object_data_offset = table.offset() + array_size;
-  // does not overflow, since offset() <= 1GB and array_size is bounded above.
-
-  if (object_data_offset >= table.length()) {
-    return OTS_FAILURE();
-  }
+  const size_t object_data_offset = table.offset() + static_cast<size_t>(array_size);
 
   for (unsigned i = 0; i <= index.count; ++i) {  // '<=' is not a typo.
     uint32_t rel_offset = 0;
@@ -675,7 +668,10 @@ bool ParseVariationStore(ots::OpenTypeCFF& out_cff, ots::Buffer& table) {
 
   if (!ParseItemVariationStore(out_cff.GetFont(),
                                table.buffer() + table.offset(), length,
-                               &(out_cff.region_index_count))) {
+                               &(out_cff.region_index_count),
+                               &(out_cff.variation_axis_count),
+                               out_cff.major == 2 &&
+                                   out_cff.GetFont()->has_varc)) {
     return OTS_FAILURE();
   }
 
@@ -683,11 +679,11 @@ bool ParseVariationStore(ots::OpenTypeCFF& out_cff, ots::Buffer& table) {
 }
 
 bool ParseDictData(ots::Buffer& table, ots::Buffer& dict,
-                   uint16_t glyphs, size_t sid_max, DICT_DATA_TYPE type,
+                   uint32_t glyphs, size_t sid_max, DICT_DATA_TYPE type,
                    ots::OpenTypeCFF *out_cff);
 
 bool ParseDictData(ots::Buffer& table, const ots::CFFIndex &index,
-                   uint16_t glyphs, size_t sid_max, DICT_DATA_TYPE type,
+                   uint32_t glyphs, size_t sid_max, DICT_DATA_TYPE type,
                    ots::OpenTypeCFF *out_cff) {
   for (unsigned i = 1; i < index.offsets.size(); ++i) {
     size_t dict_length = index.offsets[i] - index.offsets[i - 1];
@@ -701,7 +697,7 @@ bool ParseDictData(ots::Buffer& table, const ots::CFFIndex &index,
 }
 
 bool ParseDictData(ots::Buffer& table, ots::Buffer& dict,
-                   uint16_t glyphs, size_t sid_max, DICT_DATA_TYPE type,
+                   uint32_t glyphs, size_t sid_max, DICT_DATA_TYPE type,
                    ots::OpenTypeCFF *out_cff) {
   bool cff2 = (out_cff->major == 2);
   std::vector<Operand> operands;
@@ -924,7 +920,8 @@ bool ParseDictData(ots::Buffer& table, ots::Buffer& dict,
           return OTS_FAILURE();  // multiple charstring tables?
         }
         have_charstrings = true;
-        if (charstring_index->count != glyphs) {
+        if (charstring_index->count != glyphs &&
+            !(cff2 && out_cff->GetFont()->has_varc && charstring_index->count < glyphs)) {
           return OTS_FAILURE();  // CFF and maxp have different number of glyphs?
         }
         break;
@@ -994,7 +991,7 @@ bool ParseDictData(ots::Buffer& table, ots::Buffer& dict,
           return OTS_FAILURE();
         }
         if (format == 0) {
-          for (uint16_t j = 0; j < glyphs; ++j) {
+          for (uint32_t j = 0; j < glyphs; ++j) {
             uint8_t fd_index = 0;
             if (!table.ReadU8(&fd_index)) {
               return OTS_FAILURE();
@@ -1199,7 +1196,7 @@ bool ParseDictData(ots::Buffer& table, ots::Buffer& dict,
     }
     switch (format) {
       case 0:
-        for (uint16_t j = 1 /* .notdef is omitted */; j < glyphs; ++j) {
+        for (uint32_t j = 1 /* .notdef is omitted */; j < glyphs; ++j) {
           uint16_t sid = 0;
           if (!table.ReadU16(&sid)) {
             return OTS_FAILURE();
@@ -1252,7 +1249,10 @@ bool ParseDictData(ots::Buffer& table, ots::Buffer& dict,
 
 namespace ots {
 
-bool OpenTypeCFF::ValidateFDSelect(uint16_t num_glyphs) {
+bool OpenTypeCFF::ValidateFDSelect(uint32_t num_glyphs) {
+  if (major == 2 && !fd_select.empty() && fd_select.size() < charstrings_index->count) {
+    return Error("FDSelect does not cover all CharStrings");
+  }
   for (const auto& fd_select : this->fd_select) {
     if (fd_select.first >= num_glyphs) {
       return Error("Invalid glyph index in FDSelect: %d >= %d\n",
@@ -1335,12 +1335,11 @@ bool OpenTypeCFF::Parse(const uint8_t *data, size_t length) {
     return Error("Too many entries in String INDEX: %d", string_index.count);
   }
 
-  OpenTypeMAXP *maxp = static_cast<OpenTypeMAXP*>(
-    font->GetTypedTable(OTS_TAG_MAXP));
+  OpenTypeMAXP *maxp = font->GetMaxp();
   if (!maxp) {
     return Error("Required maxp table missing");
   }
-  const uint16_t num_glyphs = maxp->num_glyphs;
+  const uint32_t num_glyphs = maxp->num_glyphs;
   const size_t sid_max = string_index.count + kNStdString;
   // string_index.count == 0 is allowed.
 
@@ -1421,12 +1420,11 @@ bool OpenTypeCFF2::Parse(const uint8_t *data, size_t length) {
     return Error("Bad topDictLength: %d", top_dict_size);
   }
 
-  OpenTypeMAXP *maxp = static_cast<OpenTypeMAXP*>(
-    font->GetTypedTable(OTS_TAG_MAXP));
+  OpenTypeMAXP *maxp = font->GetMaxp();
   if (!maxp) {
     return Error("Required maxp table missing");
   }
-  const uint16_t num_glyphs = maxp->num_glyphs;
+  const uint32_t num_glyphs = maxp->num_glyphs;
   const size_t sid_max = kNStdString;
 
   // parse "7. Top DICT Data"

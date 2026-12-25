@@ -32,7 +32,7 @@ class OpenTypeMetricsHeader : public Table {
   int16_t caret_slope_rise;
   int16_t caret_slope_run;
   int16_t caret_offset;
-  uint16_t num_metrics;
+  uint32_t num_metrics;
 };
 
 struct OpenTypeMetricsTable : public Table {
@@ -46,7 +46,7 @@ struct OpenTypeMetricsTable : public Table {
 
   // Add |delta| to glyph |gid|'s side bearing. Return false without changes
   // if |gid| is invalid or the result does not fit int16_t.
-  bool AdjustSideBearing(uint16_t gid, int32_t delta);
+  bool AdjustSideBearing(uint32_t gid, int32_t delta);
 
  private:
   uint32_t m_header_tag;

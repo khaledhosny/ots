@@ -69,7 +69,7 @@ class OpenTypeGLYF : public Table {
       const uint8_t *data,
       size_t length,
       const std::vector<uint32_t>& loca_offsets,
-      uint16_t glyph_id,
+      uint32_t glyph_id,
       std::vector<ComponentInfo>* component_info);
 
   // Reads the point count of a simple glyph into info, or the component
@@ -77,7 +77,7 @@ class OpenTypeGLYF : public Table {
   bool ReadComponentInfo(
       Buffer& glyph,
       ComponentInfo* info,
-      std::vector<uint16_t>* components);
+      std::vector<uint32_t>* components);
 
   Buffer GetGlyphBufferSection(
       const uint8_t *data,

@@ -61,7 +61,7 @@ namespace ots {
 
 // Parses Format 4 tables
 bool OpenTypeCMAP::ParseFormat4(int platform, int encoding,
-              const uint8_t *data, size_t length, uint16_t num_glyphs) {
+              const uint8_t *data, size_t length, uint32_t num_glyphs) {
   ots::Buffer subtable(data, length);
 
   // 0.3.4, 3.0.4 or 3.1.4 subtables are complex and, rather than expanding the
@@ -266,7 +266,7 @@ bool OpenTypeCMAP::ParseFormat4(int platform, int encoding,
 }
 
 bool OpenTypeCMAP::Parse31012(const uint8_t *data, size_t length,
-                              uint16_t num_glyphs) {
+                              uint32_t num_glyphs) {
   ots::Buffer subtable(data, length);
 
   // Format 12 tables are simple. We parse these and fully serialise them
@@ -304,7 +304,7 @@ bool OpenTypeCMAP::Parse31012(const uint8_t *data, size_t length,
 
     if (groups[i].start_range > kUnicodeUpperLimit ||
         groups[i].end_range > kUnicodeUpperLimit ||
-        groups[i].start_glyph_id > 0xFFFF) {
+        groups[i].start_glyph_id >= num_glyphs) {
       return Error("bad format 12 subtable group (startCharCode=0x%4X, endCharCode=0x%4X, startGlyphID=%d)",
                              groups[i].start_range, groups[i].end_range, groups[i].start_glyph_id);
     }
@@ -337,7 +337,7 @@ bool OpenTypeCMAP::Parse31012(const uint8_t *data, size_t length,
 }
 
 bool OpenTypeCMAP::Parse31013(const uint8_t *data, size_t length,
-                              uint16_t num_glyphs) {
+                              uint32_t num_glyphs) {
   ots::Buffer subtable(data, length);
 
   // Format 13 tables are simple. We parse these and fully serialise them
@@ -379,7 +379,7 @@ bool OpenTypeCMAP::Parse31013(const uint8_t *data, size_t length,
     // overflows
     if (groups[i].start_range > kUnicodeUpperLimit ||
         groups[i].end_range > kUnicodeUpperLimit ||
-        groups[i].start_glyph_id > 0xFFFF) {
+        groups[i].start_glyph_id >= num_glyphs) {
       return Error("Bad subrange with start_range=%d, end_range=%d, start_glyph_id=%d", groups[i].start_range, groups[i].end_range, groups[i].start_glyph_id);
     }
 
@@ -402,12 +402,14 @@ bool OpenTypeCMAP::Parse31013(const uint8_t *data, size_t length,
 }
 
 bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
-                             uint16_t num_glyphs) {
+                             uint16_t format, uint32_t num_glyphs) {
+  // Formats 14 and 15 differ only in the width of the glyph IDs.
+  const bool extended = format == 15;
+  const size_t mapping_size = extended ? 6 : 5;
+  this->uvs_format = format;
+
   // Unicode Variation Selector table
   ots::Buffer subtable(data, length);
-
-  // Format 14 tables are simple. We parse these and fully serialise them
-  // later.
 
   // Skip format (USHORT) and length (ULONG)
   if (!subtable.Skip(6)) {
@@ -419,7 +421,7 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
     return Error("Can't read number of records in cmap subtable");
   }
   if (num_records == 0 || num_records > kMaxCMAPSelectorRecords) {
-    return Error("Bad format 14 subtable records count %d", num_records);
+    return Error("Bad format %d subtable records count %d", format, num_records);
   }
 
   std::vector<ots::OpenTypeCMAPSubtableVSRecord>& records
@@ -521,10 +523,10 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
       if (!subtable.ReadU32(&num_mappings)) {
         return Error("Can't read number of mappings in variation selector record %d", i);
       }
-      if (num_mappings == 0 || subtable.remaining() / 5 < num_mappings) {
+      if (num_mappings == 0 || subtable.remaining() / mapping_size < num_mappings) {
         return Error("Bad number of mappings (%d) in variation selector record %d", num_mappings, i);
       }
-      uvs_bytes += 4 + 5 * static_cast<size_t>(num_mappings);
+      uvs_bytes += 4 + mapping_size * num_mappings;
       if (uvs_bytes > length) {
         return Error("Overlapping UVS tables in record %d", i);
       }
@@ -535,10 +537,13 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
       mappings.resize(num_mappings);
 
       for (unsigned j = 0; j < num_mappings; ++j) {
+        uint16_t glyph_id = 0;
         if (!subtable.ReadU24(&mappings[j].unicode_value) ||
-            !subtable.ReadU16(&mappings[j].glyph_id)) {
+            !(extended ? subtable.ReadU24(&mappings[j].glyph_id)
+                       : subtable.ReadU16(&glyph_id))) {
           return Error("Can't read mapping %d in variation selector record %d", j, i);
         }
+        if (!extended) mappings[j].glyph_id = glyph_id;
         if (mappings[j].glyph_id == 0 || mappings[j].unicode_value == 0) {
           return Error("Bad mapping (%04X -> %d) in mapping %d of variation selector %d", mappings[j].unicode_value, mappings[j].glyph_id, j, i);
         }
@@ -566,7 +571,7 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
 }
 
 bool OpenTypeCMAP::Parse100(const uint8_t *data, size_t length,
-                            uint16_t num_glyphs) {
+                            uint32_t num_glyphs) {
   // Mac Roman table
   ots::Buffer subtable(data, length);
 
@@ -678,6 +683,7 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
         }
         break;
       case 14:
+      case 15:
         if (!table.ReadU32(&subtable_headers[i].length)) {
           return Error("Can't read cmap subtable %d length", i);
         }
@@ -753,12 +759,11 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
 
   // we grab the number of glyphs in the file from the maxp table to make sure
   // that the character map isn't referencing anything beyound this range.
-  OpenTypeMAXP *maxp = static_cast<OpenTypeMAXP*>(
-      GetFont()->GetTypedTable(OTS_TAG_MAXP));
+  OpenTypeMAXP *maxp = GetFont()->GetMaxp();
   if (!maxp) {
     return Error("No maxp table in font! Needed by cmap.");
   }
-  const uint16_t num_glyphs = maxp->num_glyphs;
+  const uint32_t num_glyphs = maxp->num_glyphs;
 
   // We only support a subset of the possible character map tables. Microsoft
   // 'strongly recommends' that everyone supports the Unicode BMP table with
@@ -768,7 +773,7 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
   //   0             1            4       (Unicode 1.1)
   //   0             3            4       (Unicode BMP)
   //   0             3            12      (Unicode UCS-4)
-  //   0             5            14      (Unicode Variation Sequences)
+  //   0             5            14, 15  (Unicode Variation Sequences)
   //   1             0            0       (Mac Roman)
   //   3             0            4       (MS Symbol)
   //   3             1            4       (MS Unicode BMP)
@@ -821,7 +826,7 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
           return Error("Failed to parse format 4 cmap subtable %d", i);
         }
       } else if ((subtable_headers[i].encoding == 3 ||
-                  subtable_headers[i].encoding == 4) &&
+                  subtable_headers[i].encoding == 4 || subtable_headers[i].encoding == 6) &&
                  (subtable_headers[i].format == 12)) {
         // parse and output the 0-3-12 or 0-4-12 tables as 3-10-12 table.
         if (!Parse31012(data + subtable_headers[i].offset,
@@ -829,10 +834,12 @@ bool OpenTypeCMAP::Parse(const uint8_t *data, size_t length) {
           return Error("Failed to parse format 12 cmap subtable %d", i);
         }
       } else if ((subtable_headers[i].encoding == 5) &&
-                 (subtable_headers[i].format == 14)) {
+                 (subtable_headers[i].format == 14 || subtable_headers[i].format == 15)) {
         if (!Parse0514(data + subtable_headers[i].offset,
-                       subtable_headers[i].length, num_glyphs)) {
-          return Error("Failed to parse format 14 cmap subtable %d", i);
+                       subtable_headers[i].length, subtable_headers[i].format,
+                       num_glyphs)) {
+          return Error("Failed to parse format %d cmap subtable %d",
+                       subtable_headers[i].format, i);
         }
       }
     } else if (subtable_headers[i].platform == 1) {
@@ -905,7 +912,8 @@ bool OpenTypeCMAP::Serialize(OTSStream *out) {
 
   // Some fonts don't have 3-0-4 MS Symbol nor 3-1-4 Unicode BMP tables
   // (e.g., old fonts for Mac). We don't support them.
-  if (!have_304 && !have_314 && !have_034 && !have_31012 && !have_31013) {
+  if (!num_subtables || (Tag() != OTS_TAG_DMAP &&
+      !have_304 && !have_314 && !have_034 && !have_31012 && !have_31013)) {
     return Error("no supported subtables were found");
   }
 
@@ -932,7 +940,7 @@ bool OpenTypeCMAP::Serialize(OTSStream *out) {
     const std::vector<ots::OpenTypeCMAPSubtableVSRecord> &records
         = this->subtable_0_5_14;
     const unsigned num_records = records.size();
-    if (!out->WriteU16(14) ||
+    if (!out->WriteU16(this->uvs_format) ||
         !out->WriteU32(this->subtable_0_5_14_length) ||
         !out->WriteU32(num_records)) {
       return OTS_FAILURE();
@@ -972,7 +980,8 @@ bool OpenTypeCMAP::Serialize(OTSStream *out) {
         }
         for (unsigned j = 0; j < num_mappings; ++j) {
           if (!out->WriteU24(mappings[j].unicode_value) ||
-              !out->WriteU16(mappings[j].glyph_id)) {
+              !(this->uvs_format == 15 ? out->WriteU24(mappings[j].glyph_id)
+                                       : out->WriteU16(mappings[j].glyph_id))) {
             return OTS_FAILURE();
           }
         }

@@ -77,7 +77,7 @@ bool OpenTypeGLYF::ParseFlagsForSimpleGlyph(Buffer &glyph,
     }
   }
 
-  if (flag & (1u << 7)) {  // reserved flag
+  if ((flag & (1u << 7)) && Tag() != OTS_TAG_GLYF_EXT) {
     return Error("Bad glyph flag (%d), reserved bit 7 must be set to zero", flag);
   }
 
@@ -232,7 +232,8 @@ bool OpenTypeGLYF::ParseSimpleGlyph(Buffer &glyph,
       if (xmin != original_xmin) {
         // Preserve the initial phantom point: pp1 = xMin - lsb ('hmtx').
         OpenTypeHMTX *hmtx = static_cast<OpenTypeHMTX*>(
-            GetFont()->GetTypedTable(OTS_TAG_HMTX));
+            GetFont()->GetTypedTable(
+                Tag() == OTS_TAG_GLYF_EXT ? OTS_TAG_HMTX_EXT : OTS_TAG_HMTX));
         if (hmtx && !hmtx->AdjustSideBearing(gid, xmin - original_xmin)) {
           return Error("Can't adjust hmtx lsb (glyph %u)", gid);
         }
@@ -274,7 +275,7 @@ bool OpenTypeGLYF::ParseCompositeGlyph(
     unsigned glyph_id,
     unsigned* skip_count) {
   uint16_t flags = 0;
-  uint16_t gid = 0;
+  uint32_t gid = 0;
   enum class edit_t : uint8_t {
     skip_bytes,  // param is number of bytes to skip from offset
     set_flag,    // param is flag to be set (in the 16-bit field at offset)
@@ -298,10 +299,16 @@ bool OpenTypeGLYF::ParseCompositeGlyph(
 
     unsigned start = glyph.offset();
 
-    if (!glyph.ReadU16(&flags) || !glyph.ReadU16(&gid)) {
+    if (!glyph.ReadU16(&flags)) {
+      return Error("Cannot read composite flags");
+    }
+    uint16_t short_gid = 0;
+    const bool wide_gid = (flags & 0x2000) && Tag() == OTS_TAG_GLYF_EXT;
+    if (!(wide_gid ? glyph.ReadU24(&gid) : glyph.ReadU16(&short_gid))) {
       return Error("Can't read composite glyph flags or glyphIndex");
     }
 
+    if (!wide_gid) gid = short_gid;
     if (gid >= this->maxp->num_glyphs) {
       return Error("Invalid glyph id used in composite glyph: %d", gid);
     }
@@ -472,9 +479,9 @@ bool OpenTypeGLYF::ParseCompositeGlyph(
 
 bool OpenTypeGLYF::Parse(const uint8_t *data, size_t length) {
   OpenTypeMAXP *maxp = static_cast<OpenTypeMAXP*>(
-      GetFont()->GetTypedTable(OTS_TAG_MAXP));
+      GetFont()->GetTypedTable(Tag() == OTS_TAG_GLYF_EXT ? OTS_TAG_MAXP_EXT : OTS_TAG_MAXP));
   OpenTypeLOCA *loca = static_cast<OpenTypeLOCA*>(
-      GetFont()->GetTypedTable(OTS_TAG_LOCA));
+      GetFont()->GetTypedTable(Tag() == OTS_TAG_GLYF_EXT ? OTS_TAG_LOCA_EXT : OTS_TAG_LOCA));
   OpenTypeHEAD *head = static_cast<OpenTypeHEAD*>(
       GetFont()->GetTypedTable(OTS_TAG_HEAD));
   OpenTypeNAME *name = static_cast<OpenTypeNAME*>(
@@ -622,7 +629,7 @@ bool OpenTypeGLYF::ComputeComponentInfo(
     const uint8_t *data,
     size_t length,
     const std::vector<uint32_t>& loca_offsets,
-    uint16_t glyph_id,
+    uint32_t glyph_id,
     std::vector<ComponentInfo>* component_info) {
   // Depth-first walk of the component graph, without recursion. A composite
   // glyph is read twice: first to push the components that have not been
@@ -631,11 +638,11 @@ bool OpenTypeGLYF::ComputeComponentInfo(
   // the size of the table however often a component is shared or repeated,
   // and a component that refers back to a glyph still being expanded is a
   // cycle.
-  std::vector<uint16_t> stack(1, glyph_id);
-  std::vector<uint16_t> components;
+  std::vector<uint32_t> stack(1, glyph_id);
+  std::vector<uint32_t> components;
 
   while (!stack.empty()) {
-    const uint16_t gid = stack.back();
+    const uint32_t gid = stack.back();
     ComponentInfo& info = (*component_info)[gid];
     if (info.state == ComponentInfo::kDone) {
       stack.pop_back();
@@ -654,7 +661,7 @@ bool OpenTypeGLYF::ComputeComponentInfo(
 
     if (info.state == ComponentInfo::kUnvisited && !components.empty()) {
       info.state = ComponentInfo::kInProgress;
-      for (const uint16_t component : components) {
+      for (const uint32_t component : components) {
         switch ((*component_info)[component].state) {
           case ComponentInfo::kInProgress:
             return Error("Glyph %d is used as a component of itself "
@@ -676,7 +683,7 @@ bool OpenTypeGLYF::ComputeComponentInfo(
     // their records. FontTools counts a depth level for each traversed
     // recursion, but not for empty components, so those are left out of the
     // points and depth totals.
-    for (const uint16_t component : components) {
+    for (const uint32_t component : components) {
       const ComponentInfo& child = (*component_info)[component];
       info.components += child.components + 1;
       if (info.components > std::numeric_limits<uint16_t>::max()) {
@@ -703,7 +710,7 @@ bool OpenTypeGLYF::ComputeComponentInfo(
 bool OpenTypeGLYF::ReadComponentInfo(
     Buffer &glyph,
     ComponentInfo* info,
-    std::vector<uint16_t>* components) {
+    std::vector<uint32_t>* components) {
 
   int16_t num_contours;
   if (!glyph.ReadS16(&num_contours) ||
@@ -738,9 +745,14 @@ bool OpenTypeGLYF::ReadComponentInfo(
 
     // Composite glyph, list its components.
     uint16_t flags = 0;
-    uint16_t gid = 0;
+    uint32_t gid = 0;
     do {
-      if (!glyph.ReadU16(&flags) || !glyph.ReadU16(&gid)) {
+      if (!glyph.ReadU16(&flags)) {
+        return Error("Cannot read composite flags");
+      }
+      uint16_t short_gid = 0;
+      const bool wide_gid = (flags & 0x2000) && Tag() == OTS_TAG_GLYF_EXT;
+      if (!(wide_gid ? glyph.ReadU24(&gid) : glyph.ReadU16(&short_gid))) {
         return Error("Can't read composite glyph flags or glyphIndex");
       }
 
@@ -759,6 +771,7 @@ bool OpenTypeGLYF::ReadComponentInfo(
         return Error("Failed to parse component glyph.");
       }
 
+      if (!wide_gid) gid = short_gid;
       if (gid >= this->maxp->num_glyphs) {
         return Error("Invalid glyph id used in composite glyph: %d", gid);
       }
@@ -780,6 +793,10 @@ Buffer OpenTypeGLYF::GetGlyphBufferSection(
   const unsigned gly_offset = loca_offsets[glyph_id];
   // The LOCA parser checks that these values are monotonic
   const unsigned gly_length = loca_offsets[glyph_id + 1] - loca_offsets[glyph_id];
+  if (gly_offset > length) {
+    Error("Glyph offset exceeds table length");
+    return null_buffer;
+  }
   if (!gly_length) {
     // this glyph has no outline (e.g. the space character)
     return Buffer(data + gly_offset, 0);
