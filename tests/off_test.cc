@@ -737,7 +737,7 @@ TEST(OFFIntegration, DuplicateTableTags) {
   }
 }
 
-TEST(OFFIntegration, VorgNeedsCffOutlines) {
+TEST(OFFIntegration, VorgWithAllOutlines) {
   const Bytes seed = SeedFont("OTS_TEST_FONT_CFF2"); ASSERT_FALSE(seed.empty());
   const Bytes vorg = FontTables(seed)[OTS_TAG_VORG]; ASSERT_FALSE(vorg.empty());
   Bytes output;
@@ -748,12 +748,14 @@ TEST(OFFIntegration, VorgNeedsCffOutlines) {
     EXPECT_EQ(1u, sanitized.count(OTS_TAG_CFF2));
     EXPECT_EQ(vorg, sanitized[OTS_TAG_VORG]) << "passthru=" << passthru;
   }
-  // The same table is dropped from a font with TrueType outlines.
+  // A font with TrueType outlines keeps the table, too.
   auto tables = FontTables(SeedFont());
   ASSERT_EQ(1u, tables.count(OTS_TAG_GLYF));
   tables[OTS_TAG_VORG] = vorg;
   ASSERT_TRUE(Sanitize(MakeFont(tables), output));
-  EXPECT_EQ(0u, FontTables(output).count(OTS_TAG_VORG));
+  auto sanitized = FontTables(output);
+  EXPECT_EQ(1u, sanitized.count(OTS_TAG_GLYF));
+  EXPECT_EQ(vorg, sanitized[OTS_TAG_VORG]);
 }
 
 TEST(OFFIntegration, ExtendedCollectionHeaders) {
