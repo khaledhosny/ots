@@ -13,7 +13,8 @@
 namespace {
 
 bool ParseVariationRegionList(const ots::Font* font, const uint8_t* data, const size_t length,
-                              uint16_t* regionCount) {
+                              uint16_t* regionCount, uint16_t* outAxisCount,
+                              bool allowNoFvar) {
   ots::Buffer subtable(data, length);
 
   uint16_t axisCount;
@@ -22,6 +23,9 @@ bool ParseVariationRegionList(const ots::Font* font, const uint8_t* data, const 
       !subtable.ReadU16(regionCount)) {
     return OTS_FAILURE_MSG("Failed to read variation region list header");
   }
+  if (outAxisCount) {
+    *outAxisCount = axisCount;
+  }
 
   if (*regionCount == 0) {
     return true;
@@ -29,10 +33,10 @@ bool ParseVariationRegionList(const ots::Font* font, const uint8_t* data, const 
 
   const ots::OpenTypeFVAR* fvar =
     static_cast<ots::OpenTypeFVAR*>(font->GetTypedTable(OTS_TAG_FVAR));
-  if (!fvar) {
+  if (!fvar && !allowNoFvar) {
     return OTS_FAILURE_MSG("Required fvar table is missing");
   }
-  if (axisCount != fvar->AxisCount()) {
+  if (fvar && axisCount != fvar->AxisCount()) {
     return OTS_FAILURE_MSG("Axis count mismatch");
   }
 
@@ -113,7 +117,9 @@ namespace ots {
 bool
 ParseItemVariationStore(const Font* font,
                         const uint8_t* data, const size_t length,
-                        std::vector<uint16_t>* regionIndexCounts) {
+                        std::vector<uint16_t>* regionIndexCounts,
+                        uint16_t* axisCount,
+                        bool allowNoFvar) {
   Buffer subtable(data, length);
 
   uint16_t format;
@@ -139,7 +145,7 @@ ParseItemVariationStore(const Font* font,
   if (!ParseVariationRegionList(font,
                                 data + variationRegionListOffset,
                                 length - variationRegionListOffset,
-                                &regionCount)) {
+                                &regionCount, axisCount, allowNoFvar)) {
     return OTS_FAILURE_MSG("Failed to parse variation region list");
   }
 
@@ -204,15 +210,20 @@ bool ParseDeltaSetIndexMap(const Font* font, const uint8_t* data, const size_t l
 }
 
 bool ParseVariationData(const Font* font, const uint8_t* data, size_t length,
-                        size_t axisCount, size_t sharedTupleCount) {
+                        size_t axisCount, size_t sharedTupleCount,
+                        bool extended) {
   Buffer subtable(data, length);
 
+  // The offset to the serialized data has 24 bits in GVAR, and 16 bits in gvar
+  // and cvar.
   uint16_t tupleVariationCount;
-  uint16_t dataOffset;
+  uint32_t dataOffset;
+  uint16_t shortDataOffset = 0;
   if (!subtable.ReadU16(&tupleVariationCount) ||
-      !subtable.ReadU16(&dataOffset)) {
+      !(extended ? subtable.ReadU24(&dataOffset) : subtable.ReadU16(&shortDataOffset))) {
     return OTS_FAILURE_MSG("Failed to read variation data header");
   }
+  if (!extended) dataOffset = shortDataOffset;
 
   if (dataOffset > length) {
     return OTS_FAILURE_MSG("Invalid serialized data offset");

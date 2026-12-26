@@ -23,7 +23,6 @@ class OpenTypeVORG : public Table {
 
   bool Parse(const uint8_t *data, size_t length);
   bool Serialize(OTSStream *out);
-  bool ShouldSerialize();
 
  private:
   uint16_t major_version;

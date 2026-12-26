@@ -14,12 +14,15 @@ namespace ots {
 
 bool ParseItemVariationStore(const Font* font,
                              const uint8_t* data, const size_t length,
-                             std::vector<uint16_t>* out_region_index_count = NULL);
+                             std::vector<uint16_t>* out_region_index_count = NULL,
+                             uint16_t* out_axis_count = NULL,
+                             bool allow_no_fvar = false);
 
 bool ParseDeltaSetIndexMap(const Font* font, const uint8_t* data, const size_t length);
 
 bool ParseVariationData(const Font* font, const uint8_t* data, size_t length,
-                        size_t axisCount, size_t sharedTupleCount);
+                        size_t axisCount, size_t sharedTupleCount,
+                        bool extended = false);
 
 }  // namespace ots
 
