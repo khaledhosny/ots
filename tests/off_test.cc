@@ -98,6 +98,29 @@ Bytes SeedFont() {
   return Bytes(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 
+// Converts gvar, with 16-bit offsets, to GVAR, where glyphCount and the
+// dataOffset of each glyph's variation data have 24 bits.
+Bytes ExtendGvar(const Bytes& gvar) {
+  auto get16 = [&gvar](size_t at) { return uint32_t((gvar[at] << 8) | gvar[at + 1]); };
+  const uint32_t shared = Get32(gvar, 8), count = get16(12), variations = Get32(gvar, 16);
+  Bytes b(gvar.begin(), gvar.begin() + 8), records;
+  const uint32_t header_end = 21 + (count + 1) * 4;
+  U32(b, header_end); U24(b, count); U16(b, 1);  // 32-bit offsets.
+  U32(b, header_end + variations - shared); U32(b, 0);
+  for (uint32_t i = 0; i < count; ++i) {
+    const size_t start = variations + get16(20 + i * 2) * 2;
+    const size_t end = variations + get16(22 + i * 2) * 2;
+    if (start < end) {
+      U16(records, get16(start)); U24(records, get16(start + 2) + 1);
+      records.insert(records.end(), gvar.begin() + start + 4, gvar.begin() + end);
+    }
+    U32(b, records.size());
+  }
+  b.insert(b.end(), gvar.begin() + shared, gvar.begin() + variations);
+  b.insert(b.end(), records.begin(), records.end());
+  return b;
+}
+
 bool Sanitize(const Bytes& input, Bytes& output, uint32_t index = -1) {
   QuietContext context;
   ots::ExpandingMemoryStream stream(input.size() + 1, input.size() * 4 + 1024);
@@ -571,12 +594,7 @@ TEST(OFFIntegration, UppercaseAndHybridFonts) {
       Bytes extended = tables[tag];
       if (tag == OTS_TAG_MAXP) extended.insert(extended.begin() + 4, 0);
       if (tag == OTS_TAG_HHEA || tag == OTS_TAG_VHEA) extended.insert(extended.begin() + 34, 2, 0);
-      if (tag == OTS_TAG_GVAR) {
-        const uint32_t shared = Get32(extended, 8), variations = Get32(extended, 16);
-        extended.insert(extended.begin() + 12, 0);
-        if (shared) Set32(extended, 8, shared + 1);
-        if (variations) Set32(extended, 17, variations + 1);
-      }
+      if (tag == OTS_TAG_GVAR) extended = ExtendGvar(extended);
       tables[tag & ~0x20202020u] = extended;
       if (!hybrid) tables.erase(tag);
     }
@@ -587,7 +605,7 @@ TEST(OFFIntegration, UppercaseAndHybridFonts) {
                          OTS_TAG_HHEA_EXT, OTS_TAG_HMTX_EXT}) EXPECT_EQ(1u, sanitized.count(tag));
     EXPECT_EQ(hybrid ? 1u : 0u, sanitized.count(OTS_TAG_MAXP));
     EXPECT_EQ(1u, sanitized.count(OTS_TAG_FVAR));
-    EXPECT_EQ(1u, sanitized.count(OTS_TAG_GVAR_EXT));
+    EXPECT_EQ(tables[OTS_TAG_GVAR_EXT], sanitized[OTS_TAG_GVAR_EXT]);
     ASSERT_TRUE(Sanitize(output, twice));
     EXPECT_EQ(output, twice);
     // The default synthesis option must retain fvar and choose GVAR for GLYF.

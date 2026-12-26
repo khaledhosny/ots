@@ -21,7 +21,8 @@ bool ParseItemVariationStore(const Font* font,
 bool ParseDeltaSetIndexMap(const Font* font, const uint8_t* data, const size_t length);
 
 bool ParseVariationData(const Font* font, const uint8_t* data, size_t length,
-                        size_t axisCount, size_t sharedTupleCount);
+                        size_t axisCount, size_t sharedTupleCount,
+                        bool extended = false);
 
 }  // namespace ots
 

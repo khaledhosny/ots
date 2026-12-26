@@ -33,7 +33,7 @@ static bool ParseSharedTuples(const Font* font, const uint8_t* data, size_t leng
 
 static bool ParseGlyphVariationDataArray(const Font* font, const uint8_t* data, size_t length,
                                          uint16_t flags, size_t glyphCount, size_t axisCount,
-                                         size_t sharedTupleCount,
+                                         size_t sharedTupleCount, bool extended,
                                          const uint8_t* glyphVariationData,
                                          size_t glyphVariationDataLength) {
   Buffer subtable(data, length);
@@ -63,7 +63,7 @@ static bool ParseGlyphVariationDataArray(const Font* font, const uint8_t* data, 
       }
       if (!ParseVariationData(font, glyphVariationData + prevOffset,
                               offset - prevOffset,
-                              axisCount, sharedTupleCount)) {
+                              axisCount, sharedTupleCount, extended)) {
         return OTS_FAILURE_MSG("Failed to parse GlyphVariationData");
       }
     }
@@ -146,7 +146,7 @@ bool OpenTypeGVAR::Parse(const uint8_t* data, size_t length) {
     }
     if (!ParseGlyphVariationDataArray(GetFont(),
                                       data + table.offset(), length - table.offset(),
-                                      flags, glyphCount, axisCount, sharedTupleCount,
+                                      flags, glyphCount, axisCount, sharedTupleCount, extended,
                                       data + glyphVariationDataArrayOffset,
                                       length - glyphVariationDataArrayOffset)) {
       return DropVariations("Failed to read glyph variation data array");
