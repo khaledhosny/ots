@@ -54,6 +54,10 @@ void Set32(Bytes& b, size_t at, uint32_t v) {
 class QuietContext : public ots::OTSContext {
  public:
   void Message(int, const char*, ...) override {}
+  ots::TableAction GetTableAction(uint32_t tag) override {
+    return tag == passthru ? ots::TABLE_ACTION_PASSTHRU : ots::TABLE_ACTION_DEFAULT;
+  }
+  uint32_t passthru = 0;  // The tag of a table to pass through unparsed.
 };
 
 uint32_t Get32(const Bytes& b, size_t at) {
@@ -91,8 +95,8 @@ Bytes MakeFont(const std::map<uint32_t, Bytes>& tables) {
   return b;
 }
 
-Bytes SeedFont() {
-  const char* path = std::getenv("OTS_TEST_FONT");
+Bytes SeedFont(const char* variable = "OTS_TEST_FONT") {
+  const char* path = std::getenv(variable);
   if (!path) return {};
   std::ifstream file(path, std::ios::binary);
   return Bytes(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
@@ -121,8 +125,9 @@ Bytes ExtendGvar(const Bytes& gvar) {
   return b;
 }
 
-bool Sanitize(const Bytes& input, Bytes& output, uint32_t index = -1) {
+bool Sanitize(const Bytes& input, Bytes& output, uint32_t index = -1, uint32_t passthru = 0) {
   QuietContext context;
+  context.passthru = passthru;
   ots::ExpandingMemoryStream stream(input.size() + 1, input.size() * 4 + 1024);
   if (!context.Process(&stream, input.data(), input.size(), index)) return false;
   const auto* data = static_cast<const uint8_t*>(stream.get());
@@ -730,6 +735,25 @@ TEST(OFFIntegration, DuplicateTableTags) {
     }
     EXPECT_FALSE(Sanitize(input, output)) << "version=" << unsigned(version);
   }
+}
+
+TEST(OFFIntegration, VorgNeedsCffOutlines) {
+  const Bytes seed = SeedFont("OTS_TEST_FONT_CFF2"); ASSERT_FALSE(seed.empty());
+  const Bytes vorg = FontTables(seed)[OTS_TAG_VORG]; ASSERT_FALSE(vorg.empty());
+  Bytes output;
+  // The caller can also have CFF2 passed through, as Chrome does.
+  for (uint32_t passthru : {0u, OTS_TAG_CFF2}) {
+    ASSERT_TRUE(Sanitize(seed, output, -1, passthru));
+    auto sanitized = FontTables(output);
+    EXPECT_EQ(1u, sanitized.count(OTS_TAG_CFF2));
+    EXPECT_EQ(vorg, sanitized[OTS_TAG_VORG]) << "passthru=" << passthru;
+  }
+  // The same table is dropped from a font with TrueType outlines.
+  auto tables = FontTables(SeedFont());
+  ASSERT_EQ(1u, tables.count(OTS_TAG_GLYF));
+  tables[OTS_TAG_VORG] = vorg;
+  ASSERT_TRUE(Sanitize(MakeFont(tables), output));
+  EXPECT_EQ(0u, FontTables(output).count(OTS_TAG_VORG));
 }
 
 TEST(OFFIntegration, ExtendedCollectionHeaders) {

@@ -283,7 +283,8 @@ off_test = executable('off_test',
 )
 
 test('off_test', off_test,
-  env: ['OTS_TEST_FONT=' + meson.current_source_dir() / 'tests/fonts/good/00ae3c2b1b7718361fc76ee31da97253057b15b7.ttf'],
+  env: ['OTS_TEST_FONT=' + meson.current_source_dir() / 'tests/fonts/good/00ae3c2b1b7718361fc76ee31da97253057b15b7.ttf',
+        'OTS_TEST_FONT_CFF2=' + meson.current_source_dir() / 'tests/fonts/good/84df123947f7f5f9a5456e755f91bef963b1dd7c.otf'],
 )
 
 

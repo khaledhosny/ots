@@ -77,7 +77,8 @@ bool OpenTypeVORG::Serialize(OTSStream *out) {
 bool OpenTypeVORG::ShouldSerialize() {
   return Table::ShouldSerialize() &&
          // this table is not for fonts with TT glyphs.
-         GetFont()->GetTable(OTS_TAG_CFF) != NULL;
+         (GetFont()->GetTable(OTS_TAG_CFF) != NULL ||
+          GetFont()->GetTable(OTS_TAG_CFF2) != NULL);
 }
 
 }  // namespace ots
