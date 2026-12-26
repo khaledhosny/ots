@@ -310,6 +310,91 @@ TEST_F(OFFTest, ExtendedOutlinesAndCompositeGlyphIDs) {
   EXPECT_EQ(0, memcmp(metrics.data(), out.get(), metrics.size()));
 }
 
+TEST_F(OFFTest, ExtendedLocaGlyphCount) {
+  auto* maxp = new ots::OpenTypeMAXP(&font, OTS_TAG_MAXP_EXT);
+  maxp->num_glyphs = 65537; maxp->version_1 = false; Add(maxp);
+  auto* head = new ots::OpenTypeHEAD(&font, OTS_TAG_HEAD); Add(head);
+  auto parse = [this](uint32_t tag, const Bytes& b) {
+    ots::OpenTypeLOCA loca(&font, tag);
+    return loca.Parse(b.data(), b.size()) ? loca.offsets : std::vector<uint32_t>();
+  };
+  for (int16_t format : {0, 1}) {
+    head->index_to_loc_format = format;
+    const size_t offset_size = format ? 4 : 2;
+    Bytes b;
+    for (uint32_t offset : {0, 20, 40}) {
+      if (format) U32(b, offset); else U16(b, offset / 2);
+    }
+    // LOCA covers two glyphs here, and the others are empty.
+    std::vector<uint32_t> offsets(65538, 40);
+    offsets[0] = 0; offsets[1] = 20;
+    EXPECT_EQ(offsets, parse(OTS_TAG_LOCA_EXT, b));
+    // With one offset it covers no glyphs, but it needs whole offsets.
+    EXPECT_EQ(std::vector<uint32_t>(65538, 0),
+              parse(OTS_TAG_LOCA_EXT, Bytes(b.begin(), b.begin() + offset_size)));
+    EXPECT_TRUE(parse(OTS_TAG_LOCA_EXT, Bytes(b.begin(), b.end() - 1)).empty());
+    EXPECT_TRUE(parse(OTS_TAG_LOCA_EXT, Bytes()).empty());
+    // Offsets for more glyphs than the font has are ignored.
+    maxp->num_glyphs = 1;
+    EXPECT_EQ(2u, parse(OTS_TAG_LOCA_EXT, b).size());
+    maxp->num_glyphs = 65537;
+    // loca has to cover both glyphs of maxp.
+    EXPECT_EQ(3u, parse(OTS_TAG_LOCA, b).size());
+    EXPECT_TRUE(parse(OTS_TAG_LOCA, Bytes(b.begin(), b.end() - offset_size)).empty());
+  }
+}
+
+TEST_F(OFFTest, ExtendedComponentAfterLoca) {
+  auto* maxp = new ots::OpenTypeMAXP(&font, OTS_TAG_MAXP_EXT);
+  maxp->num_glyphs = 65537; maxp->version_1 = false; Add(maxp);
+  auto* head = new ots::OpenTypeHEAD(&font, OTS_TAG_HEAD);
+  head->index_to_loc_format = 1; Add(head);
+  Add(new ots::OpenTypeNAME(&font, OTS_TAG_NAME));
+  // Glyph zero is a composite of glyph 65536, which is after the end of LOCA,
+  // and of glyph one, a contour with a single point.
+  Bytes offsets;
+  U32(offsets, 0); U32(offsets, 24); U32(offsets, 40);
+  auto* loca = new ots::OpenTypeLOCA(&font, OTS_TAG_LOCA_EXT);
+  ASSERT_TRUE(loca->Parse(offsets.data(), offsets.size()));
+  Add(loca);
+  Bytes outlines;
+  U16(outlines, 0xffff); outlines.resize(10);
+  U16(outlines, 0x2022); U24(outlines, 65536); U16(outlines, 0);
+  U16(outlines, 0x2002); U24(outlines, 1); U16(outlines, 0);
+  U16(outlines, 1); outlines.resize(38); outlines.push_back(0x31);
+  outlines.resize(40);
+  ots::OpenTypeGLYF glyf(&font, OTS_TAG_GLYF_EXT);
+  ASSERT_TRUE(glyf.Parse(outlines.data(), outlines.size()));
+  // Like other empty components, glyph 65536 is dropped from the composite.
+  std::vector<uint32_t> expected(65538, 36);
+  expected[0] = 0; expected[1] = 20;
+  EXPECT_EQ(expected, loca->offsets);
+}
+
+TEST_F(OFFTest, ExtendedGvarGlyphCount) {
+  auto* maxp = new ots::OpenTypeMAXP(&font, OTS_TAG_MAXP_EXT);
+  maxp->num_glyphs = 65537; maxp->version_1 = false; Add(maxp);
+  font.has_varc = true;
+  // One axis, and no variation data for any glyph.
+  auto accepts = [this](uint32_t tag, uint32_t count) {
+    Bytes b;
+    U16(b, 1); U16(b, 0); U16(b, 1); U16(b, 0); U32(b, 0);
+    if (tag == OTS_TAG_GVAR_EXT) U24(b, count); else U16(b, count);
+    U16(b, 0);
+    const size_t end = b.size() + 4 + (count + 1) * 2;
+    U32(b, end); b.resize(end);
+    ots::OpenTypeGVAR gvar(&font, tag);
+    return gvar.Parse(b.data(), b.size()) && gvar.ShouldSerialize();
+  };
+  EXPECT_TRUE(accepts(OTS_TAG_GVAR_EXT, 65537));
+  EXPECT_TRUE(accepts(OTS_TAG_GVAR_EXT, 65536));
+  EXPECT_TRUE(accepts(OTS_TAG_GVAR_EXT, 0));
+  EXPECT_FALSE(accepts(OTS_TAG_GVAR_EXT, 65538));
+  // gvar has to cover both glyphs of maxp.
+  EXPECT_TRUE(accepts(OTS_TAG_GVAR, 2));
+  EXPECT_FALSE(accepts(OTS_TAG_GVAR, 1));
+}
+
 TEST_F(OFFTest, ExtendedGlyphVariations) {
   auto* maxp = new ots::OpenTypeMAXP(&font, OTS_TAG_MAXP_EXT);
   maxp->num_glyphs = 65537; maxp->version_1 = false; Add(maxp);

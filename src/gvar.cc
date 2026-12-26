@@ -115,13 +115,15 @@ bool OpenTypeGVAR::Parse(const uint8_t* data, size_t length) {
   }
   this->m_axisCount = axisCount;
 
-  // check glyphCount == maxp->num_glyphs
+  // check glyphCount == maxp->num_glyphs; GVAR can also cover fewer glyphs, and
+  // those after its end have no variation data
   OpenTypeMAXP* maxp = static_cast<OpenTypeMAXP*>(
       GetFont()->GetTypedTable(extended ? OTS_TAG_MAXP_EXT : OTS_TAG_MAXP));
   if (!maxp) {
     return DropVariations("Required maxp table is missing");
   }
-  if (glyphCount != maxp->num_glyphs) {
+  if (glyphCount != maxp->num_glyphs &&
+      !(extended && glyphCount < maxp->num_glyphs)) {
     return DropVariations("Glyph count mismatch");
   }
 

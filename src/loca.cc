@@ -4,6 +4,8 @@
 
 #include "loca.h"
 
+#include <algorithm>
+
 #include "head.h"
 #include "maxp.h"
 
@@ -26,9 +28,15 @@ bool OpenTypeLOCA::Parse(const uint8_t *data, size_t length) {
     return Error("Required maxp or head tables are missing");
   }
 
-  const unsigned num_glyphs = maxp->num_glyphs;
+  unsigned num_glyphs = maxp->num_glyphs;
   unsigned last_offset = 0;
   const unsigned offset_size = head->index_to_loc_format == 0 ? 2 : 4;
+  // LOCA can end before the last glyph of the font: its length tells how many
+  // glyphs it covers. If it is empty or ends within an offset, it is damaged,
+  // and still has to have an offset for every glyph, as loca does.
+  if (Tag() == OTS_TAG_LOCA_EXT && length && length % offset_size == 0) {
+    num_glyphs = std::min<size_t>(num_glyphs, length / offset_size - 1);
+  }
   if (static_cast<uint64_t>(num_glyphs + 1) * offset_size > length) {
     return Error("Glyph offset array exceeds table length");
   }
@@ -62,6 +70,11 @@ bool OpenTypeLOCA::Parse(const uint8_t *data, size_t length) {
       this->offsets[i] = offset;
     }
   }
+
+  // Glyphs after the end of LOCA have no outline, the same as if they had an
+  // entry of length zero. Add those entries, so that every glyph has one.
+  const uint32_t end_offset = this->offsets.back();
+  this->offsets.resize(maxp->num_glyphs + 1, end_offset);
 
   return true;
 }
