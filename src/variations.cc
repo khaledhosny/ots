@@ -4,6 +4,8 @@
 
 #include "layout.h"
 
+#include <map>
+
 #include "fvar.h"
 
 // OpenType Variations Common Table Formats
@@ -143,6 +145,12 @@ ParseItemVariationStore(const Font* font,
     return OTS_FAILURE_MSG("Failed to parse variation region list");
   }
 
+  // Several entries may share one variation data subtable. Parse each
+  // distinct offset only once: re-parsing a shared subtable for every
+  // entry makes the work quadratic in the store size, since the offset
+  // array and the subtable's region index array can each be about half
+  // of the input.
+  std::map<uint32_t, uint16_t> parsed_subtables;
   for (unsigned i = 0; i < itemVariationDataCount; i++) {
     uint32_t offset;
     if (!subtable.ReadU32(&offset)) {
@@ -151,11 +159,17 @@ ParseItemVariationStore(const Font* font,
     if (offset >= length) {
       return OTS_FAILURE_MSG("Bad offset to variation data subtable");
     }
-    uint16_t regionIndexCount = 0;
-    if (!ParseVariationDataSubtable(font, data + offset, length - offset,
-                                    regionCount,
-                                    &regionIndexCount)) {
-      return OTS_FAILURE_MSG("Failed to parse variation data subtable");
+    const auto it = parsed_subtables.find(offset);
+    uint16_t regionIndexCount;
+    if (it != parsed_subtables.end()) {
+      regionIndexCount = it->second;
+    } else {
+      if (!ParseVariationDataSubtable(font, data + offset, length - offset,
+                                      regionCount,
+                                      &regionIndexCount)) {
+        return OTS_FAILURE_MSG("Failed to parse variation data subtable");
+      }
+      parsed_subtables[offset] = regionIndexCount;
     }
     if (regionIndexCounts) {
       regionIndexCounts->push_back(regionIndexCount);
