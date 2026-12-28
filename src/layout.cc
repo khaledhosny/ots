@@ -198,7 +198,10 @@ bool ParseClassDefFormat1(const ots::Font *font,
   if (!subtable.ReadU16(&glyph_count)) {
     return OTS_FAILURE_MSG("Failed to read glyph count in class definition");
   }
-  if (glyph_count > num_glyphs) {
+  // The class values cover start_glyph .. start_glyph + glyph_count - 1, so
+  // the count is bounded by the glyphs left after start_glyph, not by the
+  // whole glyph count.
+  if (glyph_count > num_glyphs - start_glyph) {
     return OTS_FAILURE_MSG("bad glyph count: %u", glyph_count);
   }
   for (unsigned i = 0; i < glyph_count; ++i) {
