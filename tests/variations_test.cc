@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "fvar.h"
 #include "ots.h"
 
 namespace {
@@ -111,6 +112,103 @@ TEST_F(DeltaSetIndexMapTest, DropsTruncatedHeader) {
   std::vector<uint8_t> map = Format1Map(kOneByteEntries, 4, 0);
   map.resize(5);  // One byte short of a 32-bit mapCount.
   EXPECT_FALSE(Parse(map));
+}
+
+// An item variation store whose entries all share one variation data
+// subtable, as fonts may do to save space. Re-parsing the shared
+// subtable for every entry would make sanitising quadratic in the
+// store size; each distinct offset must be parsed only once, while
+// still reporting a region index count for every entry.
+class ItemVariationStoreTest : public ::testing::Test {
+ protected:
+  ItemVariationStoreTest() : font(&file) {
+    file.context = &context;
+    // A one-axis fvar table, which the region list is checked against.
+    const std::vector<uint8_t> fvar = {
+        0, 1, 0, 0,              // version 1.0
+        0, 16,                   // axesArrayOffset
+        0, 2,                    // reserved
+        0, 1,                    // axisCount
+        0, 20,                   // axisSize
+        0, 0,                    // instanceCount
+        0, 10,                   // instanceSize
+        'w', 'g', 'h', 't',      // axisTag
+        0, 0, 0, 0,              // minValue
+        0, 0, 0, 0,              // defaultValue
+        0, 1, 0, 0,              // maxValue
+        0, 0,                    // flags
+        1, 0,                    // axisNameID
+    };
+    ots::OpenTypeFVAR* table =
+        new ots::OpenTypeFVAR(&font, OTS_TAG_FVAR);
+    EXPECT_TRUE(table->Parse(fvar.data(), fvar.size()));
+    ots::TableEntry entry{OTS_TAG_FVAR, 0, 0, 0, 0};
+    font.AddTable(entry, table);
+  }
+
+  // |entries| offsets, all pointing at one subtable with
+  // |region_indices| indices, each set to |region_index|. The region
+  // list holds a single region, so only index 0 is valid.
+  std::vector<uint8_t> SharedStore(uint16_t entries,
+                                   uint16_t region_indices,
+                                   uint16_t region_index) {
+    const uint32_t region_list_offset = 8 + 4 * entries;
+    const uint32_t subtable_offset = region_list_offset + 10;
+    std::vector<uint8_t> store = {
+        0, 1,  // format
+        static_cast<uint8_t>(region_list_offset >> 24),
+        static_cast<uint8_t>(region_list_offset >> 16),
+        static_cast<uint8_t>(region_list_offset >> 8),
+        static_cast<uint8_t>(region_list_offset),
+        static_cast<uint8_t>(entries >> 8),
+        static_cast<uint8_t>(entries),
+    };
+    for (uint16_t i = 0; i < entries; i++) {
+      store.push_back(static_cast<uint8_t>(subtable_offset >> 24));
+      store.push_back(static_cast<uint8_t>(subtable_offset >> 16));
+      store.push_back(static_cast<uint8_t>(subtable_offset >> 8));
+      store.push_back(static_cast<uint8_t>(subtable_offset));
+    }
+    // Variation region list: one axis, one region spanning [-1, 1].
+    const std::vector<uint8_t> region_list = {
+        0, 1, 0, 1,              // axisCount, regionCount
+        0xC0, 0, 0, 0, 0x40, 0,  // start, peak, end coordinates
+    };
+    store.insert(store.end(), region_list.begin(), region_list.end());
+    // Variation data subtable: no items, only the region indices.
+    store.push_back(0);
+    store.push_back(0);  // itemCount
+    store.push_back(0);
+    store.push_back(0);  // wordDeltaCount
+    store.push_back(static_cast<uint8_t>(region_indices >> 8));
+    store.push_back(static_cast<uint8_t>(region_indices));
+    for (uint16_t i = 0; i < region_indices; i++) {
+      store.push_back(static_cast<uint8_t>(region_index >> 8));
+      store.push_back(static_cast<uint8_t>(region_index));
+    }
+    return store;
+  }
+
+  SilentContext context;
+  ots::FontFile file;
+  ots::Font font;
+};
+
+TEST_F(ItemVariationStoreTest, KeepsSharedSubtable) {
+  const std::vector<uint8_t> store = SharedStore(100, 50, 0);
+  std::vector<uint16_t> counts;
+  EXPECT_TRUE(ots::ParseItemVariationStore(&font, store.data(),
+                                           store.size(), &counts));
+  EXPECT_EQ(counts.size(), 100u);
+  for (uint16_t count : counts) {
+    EXPECT_EQ(count, 50);
+  }
+}
+
+TEST_F(ItemVariationStoreTest, DropsSharedSubtableWithBadRegionIndex) {
+  const std::vector<uint8_t> store = SharedStore(100, 50, 1);
+  EXPECT_FALSE(ots::ParseItemVariationStore(&font, store.data(),
+                                            store.size()));
 }
 
 }  // namespace
