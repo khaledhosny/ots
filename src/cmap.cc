@@ -240,6 +240,11 @@ bool OpenTypeCMAP::ParseFormat4(int platform, int encoding,
         uint16_t glyph;
         std::memcpy(&glyph, data + glyph_id_offset, 2);
         glyph = ots_ntohs(glyph);
+        if (glyph != 0) {
+          // A zero entry leaves the code point unmapped; any other entry
+          // gets id_delta added to it, which is allowed to overflow.
+          glyph += ranges[i].id_delta;
+        }
         if (glyph >= num_glyphs) {
           return Error("Range glyph reference too high (%d > %d)", glyph, num_glyphs - 1);
         }
