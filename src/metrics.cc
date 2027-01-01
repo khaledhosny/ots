@@ -171,7 +171,7 @@ bool OpenTypeMetricsTable::Serialize(OTSStream *out) {
 
   for (unsigned i = 0; i < this->sbs.size(); ++i) {
     if (!out->WriteS16(this->sbs[i])) {
-      return Error("Failed to write side bearing %ld", i + this->entries.size());
+      return Error("Failed to write side bearing %zu", i + this->entries.size());
     }
   }
 

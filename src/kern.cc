@@ -44,7 +44,7 @@ bool OpenTypeKERN::Parse(const uint8_t *data, size_t length) {
 
     const size_t current_offset = table.offset();
     if (current_offset - 4 + sub_length > length) {
-      return Error("Bad subtable %d offset %ld", i, current_offset);
+      return Error("Bad subtable %d offset %zu", i, current_offset);
     }
 
     if (!table.ReadU16(&subtable.coverage)) {

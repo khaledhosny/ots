@@ -190,7 +190,7 @@ bool OpenTypeNAME::Parse(const uint8_t* data, size_t length) {
       const unsigned tag_end = static_cast<unsigned>(string_offset) +
           tag_offset + tag_length;
       if (tag_end > length) {
-        return Error("bad end of tag %d > %ld for langTagRecord %d", tag_end, length, i);
+        return Error("bad end of tag %d > %zu for langTagRecord %d", tag_end, length, i);
       }
       // Lang tag is BCP 47 tag per the spec, the recommonded BCP 47 max tag
       // length is 35:
@@ -208,7 +208,7 @@ bool OpenTypeNAME::Parse(const uint8_t* data, size_t length) {
   if (table.offset() > string_offset) {
     // the string storage apparently overlapped the name/tag records;
     // consider this font to be badly broken
-    return Error("Bad table offset %ld > %d", table.offset(), string_offset);
+    return Error("Bad table offset %zu > %d", table.offset(), string_offset);
   }
 
   // check existence of required name strings (synthesize if necessary)
@@ -287,7 +287,7 @@ bool OpenTypeNAME::Serialize(OTSStream* out) {
     string_offset += 2 + lang_tag_count * 4;
   }
   if (string_offset > 0xffff) {
-    return Error("Bad stringOffset: %ld", string_offset);
+    return Error("Bad stringOffset: %zu", string_offset);
   }
   if (!out->WriteU16(format) ||
       !out->WriteU16(name_count) ||

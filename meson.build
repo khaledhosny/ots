@@ -310,6 +310,19 @@ memory_stream_test = executable('memory_stream_test',
 test('memory_stream_test', memory_stream_test)
 
 
+message_test = executable('message_test',
+  'tests/message_test.cc',
+  include_directories: include_directories(['include']),
+  link_with: libots,
+  dependencies: gtest,
+  override_options: ['cpp_std=c++17'],
+)
+
+test('message_test', message_test,
+  env: ['OTS_TEST_FONT=' + meson.current_source_dir() / 'tests/fonts/good/00ae3c2b1b7718361fc76ee31da97253057b15b7.ttf'],
+)
+
+
 vdmx_test = executable('vdmx_test',
   'tests/vdmx_test.cc',
   include_directories: include_directories(['include']),

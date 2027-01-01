@@ -1259,7 +1259,7 @@ bool OpenTypeCFF::ValidateFDSelect(uint16_t num_glyphs) {
                    fd_select.first, num_glyphs);
     }
     if (fd_select.second >= this->font_dict_length) {
-      return Error("Invalid FD index: %d >= %d\n",
+      return Error("Invalid FD index: %d >= %zu\n",
                    fd_select.second, this->font_dict_length);
     }
   }

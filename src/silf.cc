@@ -87,7 +87,7 @@ bool OpenTypeSILF::Parse(const uint8_t* data, size_t length,
 
   for (unsigned i = 0; i < this->numSub; ++i) {
     if (table.offset() != this->offset[i]) {
-      return DropGraphite("Offset check failed for tables[%lu]", i);
+      return DropGraphite("Offset check failed for tables[%u]", i);
     }
     SILSub subtable(this);
     if (!subtable.ParsePart(table)) {
@@ -717,7 +717,7 @@ SILPass::ParsePart(Buffer& table, const size_t SILSub_init_offset,
   for (unsigned long i = 0; i <= this->numSuccess; ++i) {
     this->oRuleMap.emplace_back();
     if (!table.ReadU16(&this->oRuleMap[i])) {
-      return parent->Error("SILPass: Failed to read oRuleMap[%u]", i);
+      return parent->Error("SILPass: Failed to read oRuleMap[%lu]", i);
     }
     if (oRuleMap[i] > ruleMap_len) {
       ruleMap_len = oRuleMap[i];
@@ -844,7 +844,7 @@ SILPass::ParsePart(Buffer& table, const size_t SILSub_init_offset,
   for (unsigned long i = 0; i < ruleConstraints_len; ++i) {
     this->ruleConstraints.emplace_back();
     if (!table.ReadU8(&this->ruleConstraints[i])) {
-      return parent->Error("SILPass: Failed to read ruleConstraints[%u]", i);
+      return parent->Error("SILPass: Failed to read ruleConstraints[%lu]", i);
     }
   }
 
@@ -855,7 +855,7 @@ SILPass::ParsePart(Buffer& table, const size_t SILSub_init_offset,
   for (unsigned long i = 0; i < actions_len; ++i) {
     this->actions.emplace_back();
     if (!table.ReadU8(&this->actions[i])) {
-      return parent->Error("SILPass: Failed to read actions[%u]", i);
+      return parent->Error("SILPass: Failed to read actions[%lu]", i);
     }
   }
 
@@ -894,7 +894,7 @@ SILPass::ParsePart(Buffer& table, const size_t SILSub_init_offset,
       this->dCols.emplace_back();
       if (!table.ReadU16(&this->dCols[i]) ||
           !name->IsValidNameId(this->dCols[i])) {
-        return parent->Error("SILPass: Failed to read valid dCols[%u]");
+        return parent->Error("SILPass: Failed to read valid dCols[%u]", i);
       }
     }
   }

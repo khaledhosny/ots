@@ -985,7 +985,7 @@ bool ParseChainContextFormat3(const ots::Font *font,
     offsets_backtrack.push_back(offset);
   }
   if (offsets_backtrack.size() != backtrack_count) {
-    return OTS_FAILURE_MSG("Bad backtrack offsets size %ld in chain context format 3", offsets_backtrack.size());
+    return OTS_FAILURE_MSG("Bad backtrack offsets size %zu in chain context format 3", offsets_backtrack.size());
   }
 
   uint16_t input_count = 0;
@@ -1002,7 +1002,7 @@ bool ParseChainContextFormat3(const ots::Font *font,
     offsets_input.push_back(offset);
   }
   if (offsets_input.size() != input_count) {
-    return OTS_FAILURE_MSG("Bad input offsets size %ld in chain context format 3", offsets_input.size());
+    return OTS_FAILURE_MSG("Bad input offsets size %zu in chain context format 3", offsets_input.size());
   }
 
   uint16_t lookahead_count = 0;
@@ -1019,7 +1019,7 @@ bool ParseChainContextFormat3(const ots::Font *font,
     offsets_lookahead.push_back(offset);
   }
   if (offsets_lookahead.size() != lookahead_count) {
-    return OTS_FAILURE_MSG("Bad lookahead offsets size %ld in chain context format 3", offsets_lookahead.size());
+    return OTS_FAILURE_MSG("Bad lookahead offsets size %zu in chain context format 3", offsets_lookahead.size());
   }
 
   uint16_t lookup_count = 0;
@@ -1226,7 +1226,7 @@ bool OpenTypeLayoutTable::ParseScriptListTable(const uint8_t *data, const size_t
     script_list.push_back(record);
   }
   if (script_list.size() != script_count) {
-    return Error("Bad script list size %ld in script list table", script_list.size());
+    return Error("Bad script list size %zu in script list table", script_list.size());
   }
 
   // Check script records.
@@ -1330,7 +1330,7 @@ bool OpenTypeLayoutTable::ParseLookupTable(const uint8_t *data,
     subtables.push_back(offset_subtable);
   }
   if (subtables.size() != subtable_count) {
-    return Error("Bad subtable size %ld", subtables.size());
+    return Error("Bad subtable size %zu", subtables.size());
   }
 
   if (use_mark_filtering_set) {
@@ -1387,7 +1387,7 @@ bool OpenTypeLayoutTable::ParseLookupListTable(const uint8_t *data,
     lookups.push_back(offset);
   }
   if (lookups.size() != m_num_lookups) {
-    return Error("Bad lookup offsets list size %ld", lookups.size());
+    return Error("Bad lookup offsets list size %zu", lookups.size());
   }
 
   for (unsigned i = 0; i < m_num_lookups; ++i) {

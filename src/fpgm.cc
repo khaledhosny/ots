@@ -13,7 +13,7 @@ bool OpenTypeFPGM::Parse(const uint8_t *data, size_t length) {
   Buffer table(data, length);
 
   if (length >= 128 * 1024u) {
-    return Error("length (%ld) > 120", length);  // almost all fpgm tables are less than 5k bytes.
+    return Error("length (%zu) > 120", length);  // almost all fpgm tables are less than 5k bytes.
   }
 
   if (!table.Skip(length)) {

@@ -73,7 +73,7 @@ bool ParseValueRecord(const ots::Font *font,
         // TODO(bashi): Is it possible that device tables locate before
         // this record? No fonts contain such offset AKAIF.
         if (offset >= length) {
-          return OTS_FAILURE_MSG("Value record offset too high %d >= %ld", offset, length);
+          return OTS_FAILURE_MSG("Value record offset too high %d >= %zu", offset, length);
         }
         if (!ots::ParseDeviceTable(font, data + offset, length - offset)) {
           return OTS_FAILURE_MSG("Failed to parse device table in value record");

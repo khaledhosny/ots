@@ -13,11 +13,11 @@ bool OpenTypeCVT::Parse(const uint8_t *data, size_t length) {
   Buffer table(data, length);
 
   if (length >= 128 * 1024u) {
-    return Error("Length (%d) > 120K");  // almost all cvt tables are less than 4k bytes.
+    return Error("Length (%zu) > 120K", length);  // almost all cvt tables are less than 4k bytes.
   }
 
   if (length % 2 != 0) {
-    return Error("Uneven table length (%d)", length);
+    return Error("Uneven table length (%zu)", length);
   }
 
   if (!table.Skip(length)) {
