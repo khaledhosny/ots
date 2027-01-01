@@ -300,8 +300,8 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (subr_number == dummy_result) {
       // For safety, we allow subr calls only with immediate subr numbers for
       // now. For example, we allow "123 callgsubr", but does not allow "100 12
-      // add callgsubr". Please note that arithmetic and conditional operators
-      // always push the |dummy_result| in this implementation.
+      // add callgsubr". Please note that arithmetic, conditional and blend
+      // operators always push the |dummy_result| in this implementation.
       return OTS_FAILURE();
     }
 
@@ -389,15 +389,20 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     }
     uint16_t k = cff.region_index_count.at(cs_ctx.vsindex);
     uint16_t n = argument_stack->top();
-    if (stack_size < n * (k + 1u) + 1u) {
+    const size_t num_operands = n * (k + 1u) + 1u;
+    if (stack_size < num_operands) {
       return OTS_FAILURE();
     }
 
-    // Keep the 1st n operands on the stack for the next operator to use and
-    // pop the rest. There can be multiple consecutive blend operators, so this
-    // makes sure the operands of all of them are kept on the stack.
-    while (argument_stack->size() > stack_size - ((n * k) + 1))
+    // Pop the operands and push the n results for the next operator to use.
+    // There can be multiple consecutive blend operators, so this makes sure
+    // the results of all of them are kept on the stack. The results depend
+    // on the variation instance, so like the results of arithmetic operators
+    // they are pushed as |dummy_result|.
+    while (argument_stack->size() > stack_size - num_operands)
       argument_stack->pop();
+    for (uint16_t i = 0; i < n; ++i)
+      argument_stack->push(dummy_result);
     cs_ctx.blend_seen = true;
     return true;
   }
@@ -478,6 +483,12 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
                ((stack_size % 2) == 0)) {
       // The numbers are vstem definition.
       // See Adobe Technical Note #5177, page 24, hintmask.
+      // Like an explicit vstem, they must come before any other mask or path
+      // operator: renderers size the mask without stems added after that, and
+      // would read the mask bytes we skip as charstring operators.
+      if (cs_ctx.hint_state > ots::kVs) {
+        return OTS_FAILURE();
+      }
       cs_ctx.num_stems += (stack_size / 2);
       if ((cs_ctx.num_stems) > kMaxNumberOfStemHints) {
         return OTS_FAILURE();
@@ -515,6 +526,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
       // endchar. For details, see Adobe Technical Note #5177, page 16, note 4.
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 2) {
       return OTS_FAILURE();
     }
@@ -530,6 +542,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 1) {
       return OTS_FAILURE();
     }
@@ -541,6 +554,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 6) {
       return OTS_FAILURE();
     }
@@ -555,6 +569,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 8) {
       return OTS_FAILURE();
     }
@@ -569,6 +584,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 8) {
       return OTS_FAILURE();
     }
@@ -583,6 +599,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 4) {
       return OTS_FAILURE();
     }
@@ -599,6 +616,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 4) {
       return OTS_FAILURE();
     }
@@ -620,6 +638,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size < 4) {
       return OTS_FAILURE();
     }
@@ -783,6 +802,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size != 7) {
       return OTS_FAILURE();
     }
@@ -794,6 +814,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size != 13) {
       return OTS_FAILURE();
     }
@@ -805,6 +826,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size != 9) {
       return OTS_FAILURE();
     }
@@ -816,6 +838,7 @@ bool ExecuteCharStringOperator(ots::OpenTypeCFF& cff,
     if (!(cs_ctx.width_seen)) {
       return OTS_FAILURE();
     }
+    cs_ctx.hint_state = ots::kHm;
     if (stack_size != 11) {
       return OTS_FAILURE();
     }
