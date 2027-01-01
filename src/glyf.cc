@@ -83,7 +83,7 @@ bool OpenTypeGLYF::ParseFlagsForSimpleGlyph(Buffer &glyph,
 
   *coordinates_length += delta;
   if (glyph.length() < *coordinates_length) {
-    return Error("Glyph coordinates length bigger than glyph length (%d > %d)",
+    return Error("Glyph coordinates length bigger than glyph length (%d > %zu)",
                  *coordinates_length, glyph.length());
   }
 
@@ -160,7 +160,7 @@ bool OpenTypeGLYF::ParseSimpleGlyph(Buffer &glyph,
     if (flag & X_SHORT_VECTOR) {
       uint8_t dx;
       if (!glyph.ReadU8(&dx)) {
-        return Error("Glyph too short %d (glyph %u)", glyph.length(), gid);
+        return Error("Glyph too short %zu (glyph %u)", glyph.length(), gid);
       }
       if (flag & X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR) {
         x += dx;
@@ -172,7 +172,7 @@ bool OpenTypeGLYF::ParseSimpleGlyph(Buffer &glyph,
     } else {
       int16_t dx;
       if (!glyph.ReadS16(&dx)) {
-        return Error("Glyph too short %d (glyph %u)", glyph.length(), gid);
+        return Error("Glyph too short %zu (glyph %u)", glyph.length(), gid);
       }
       x += dx;
     }
@@ -192,7 +192,7 @@ bool OpenTypeGLYF::ParseSimpleGlyph(Buffer &glyph,
     if (flag & Y_SHORT_VECTOR) {
       uint8_t dy;
       if (!glyph.ReadU8(&dy)) {
-        return Error("Glyph too short %d (glyph %u)", glyph.length(), gid);
+        return Error("Glyph too short %zu (glyph %u)", glyph.length(), gid);
       }
       if (flag & Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR) {
         y += dy;
@@ -204,7 +204,7 @@ bool OpenTypeGLYF::ParseSimpleGlyph(Buffer &glyph,
     } else {
       int16_t dy;
       if (!glyph.ReadS16(&dy)) {
-        return Error("Glyph too short %d (glyph %u)", glyph.length(), gid);
+        return Error("Glyph too short %zu (glyph %u)", glyph.length(), gid);
       }
       y += dy;
     }
@@ -221,7 +221,7 @@ bool OpenTypeGLYF::ParseSimpleGlyph(Buffer &glyph,
   if (glyph.remaining() > 3) {
     // We allow 0-3 bytes difference since gly_length is 4-bytes aligned,
     // zero-padded length.
-    Warning("Extra bytes at end of the glyph: %d (glyph %u)", glyph.remaining(), gid);
+    Warning("Extra bytes at end of the glyph: %zu (glyph %u)", glyph.remaining(), gid);
   }
 
   if (adjusted_bbox) {
@@ -492,7 +492,7 @@ bool OpenTypeGLYF::Parse(const uint8_t *data, size_t length) {
   std::vector<uint32_t> &offsets = loca->offsets;
 
   if (offsets.size() != num_glyphs + 1) {
-    return Error("Invalid glyph offsets size %ld != %d", offsets.size(), num_glyphs + 1);
+    return Error("Invalid glyph offsets size %zu != %d", offsets.size(), num_glyphs + 1);
   }
 
   std::vector<uint32_t> resulting_offsets(num_glyphs + 1);
@@ -786,7 +786,7 @@ Buffer OpenTypeGLYF::GetGlyphBufferSection(
   }
 
   if (gly_offset >= length) {
-    Error("Glyph %d offset %d too high %ld", glyph_id, gly_offset, length);
+    Error("Glyph %d offset %d too high %zu", glyph_id, gly_offset, length);
     return null_buffer;
   }
   // Since these are unsigned types, the compiler is not allowed to assume

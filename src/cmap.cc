@@ -235,7 +235,7 @@ bool OpenTypeCMAP::ParseFormat4(int platform, int encoding,
                                          range_delta * 2;
         // We need to be able to access a 16-bit value from this offset
         if (glyph_id_offset + 1 >= length) {
-          return Error("bad glyph id offset (%d > %ld)", glyph_id_offset, length);
+          return Error("bad glyph id offset (%d > %zu)", glyph_id_offset, length);
         }
         uint16_t glyph;
         std::memcpy(&glyph, data + glyph_id_offset, 2);
@@ -453,11 +453,11 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
     }
     if (records[i].default_offset &&
         records[i].default_offset >= length) {
-      return Error("Default offset too high (%d >= %ld) in record %d", records[i].default_offset, length, i);
+      return Error("Default offset too high (%d >= %zu) in record %d", records[i].default_offset, length, i);
     }
     if (records[i].non_default_offset &&
         records[i].non_default_offset >= length) {
-      return Error("Non default offset too high (%d >= %ld) in record %d", records[i].non_default_offset, length, i);
+      return Error("Non default offset too high (%d >= %zu) in record %d", records[i].non_default_offset, length, i);
     }
   }
 
@@ -559,7 +559,7 @@ bool OpenTypeCMAP::Parse0514(const uint8_t *data, size_t length,
   }
 
   if (subtable.offset() != length) {
-    return Error("Bad subtable offset (%ld != %ld)", subtable.offset(), length);
+    return Error("Bad subtable offset (%zu != %zu)", subtable.offset(), length);
   }
   this->subtable_0_5_14_length = subtable.offset();
   return true;
@@ -586,10 +586,10 @@ bool OpenTypeCMAP::Parse100(const uint8_t *data, size_t length,
   for (size_t i = 0; i < kFormat0ArraySize; ++i) {
     uint8_t glyph_id = 0;
     if (!subtable.ReadU8(&glyph_id)) {
-      return Error("Can't read glyph id at array[%ld] in cmap subtable", i);
+      return Error("Can't read glyph id at array[%zu] in cmap subtable", i);
     }
     if (glyph_id >= num_glyphs) {
-      return Error("Glyph id too high (%d >= %d) at array[%ld] in cmap subtable", glyph_id, num_glyphs, i);
+      return Error("Glyph id too high (%d >= %d) at array[%zu] in cmap subtable", glyph_id, num_glyphs, i);
     }
     this->subtable_1_0_0.push_back(glyph_id);
   }

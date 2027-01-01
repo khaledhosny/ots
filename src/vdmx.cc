@@ -80,7 +80,7 @@ bool OpenTypeVDMX::Parse(const uint8_t *data, size_t length) {
   // as there are unique offsets; if not, update it (we'll return an error
   // below if they're not actually present).
   if (unique_offsets.size() > this->num_recs) {
-    OTS_WARNING("increasing num_recs (%u is too small for %u unique offsets)",
+    OTS_WARNING("increasing num_recs (%u is too small for %zu unique offsets)",
                 this->num_recs, unique_offsets.size());
     this->num_recs = unique_offsets.size();
   }

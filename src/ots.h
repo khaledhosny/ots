@@ -267,14 +267,14 @@ class Table {
 
   Font* GetFont() { return m_font; }
 
-  bool Error(const char *format, ...);
-  bool Warning(const char *format, ...);
-  bool Drop(const char *format, ...);
-  bool DropGraphite(const char *format, ...);
-  bool DropVariations(const char *format, ...);
+  bool Error(const char *format, ...) OTS_PRINTF_ATTR(2, 3);
+  bool Warning(const char *format, ...) OTS_PRINTF_ATTR(2, 3);
+  bool Drop(const char *format, ...) OTS_PRINTF_ATTR(2, 3);
+  bool DropGraphite(const char *format, ...) OTS_PRINTF_ATTR(2, 3);
+  bool DropVariations(const char *format, ...) OTS_PRINTF_ATTR(2, 3);
 
  private:
-  void Message(int level, const char *format, va_list va);
+  void Message(int level, const char *format, va_list va) OTS_PRINTF_ATTR(3, 0);
 
   uint32_t m_tag;
   uint32_t m_type;

@@ -185,7 +185,7 @@ bool OpenTypeGDEF::ParseLigCaretListTable(const uint8_t *data, size_t length) {
         if (!ots::ParseDeviceTable(GetFont(), data + absolute_offset,
                                    length - absolute_offset)) {
           return Error("Bad device table for caret value %d in glyph %d",
-                       j, i, offset_device);
+                       j, i);
         }
       }
     }

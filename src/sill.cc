@@ -48,7 +48,7 @@ bool OpenTypeSILL::Parse(const uint8_t* data, size_t length) {
     this->entries.emplace_back(this);
     LanguageEntry& entry = this->entries[i];
     if (!entry.ParsePart(table)) {
-      return Drop("Failed to read entries[%u]", i);
+      return Drop("Failed to read entries[%lu]", i);
     }
     for (unsigned j = 0; j < entry.numSettings; ++j) {
       size_t offset = entry.offset + j * 8;

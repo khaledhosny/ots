@@ -43,7 +43,7 @@ bool OpenTypeGLOC::Parse(const uint8_t* data, size_t length) {
       this->locations.emplace_back();
       uint32_t& location = this->locations[i];
       if (!table.ReadU32(&location) || location < last_location) {
-        return DropGraphite("Failed to read valid locations[%lu]", i);
+        return DropGraphite("Failed to read valid locations[%zu]", i);
       }
       last_location = location;
     }
@@ -52,7 +52,7 @@ bool OpenTypeGLOC::Parse(const uint8_t* data, size_t length) {
     for (size_t i = 0; i < locations_len; ++i) {
       uint16_t location;
       if (!table.ReadU16(&location) || location < last_location) {
-        return DropGraphite("Failed to read valid locations[%lu]", i);
+        return DropGraphite("Failed to read valid locations[%zu]", i);
       }
       last_location = location;
       this->locations.push_back(static_cast<uint32_t>(location));

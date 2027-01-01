@@ -14,11 +14,11 @@ bool OpenTypePREP::Parse(const uint8_t *data, size_t length) {
 
   if (length >= 128 * 1024u) {
     // almost all prep tables are less than 9k bytes.
-    return Error("Table length %ld > 120K", length);
+    return Error("Table length %zu > 120K", length);
   }
 
   if (!table.Skip(length)) {
-    return Error("Failed to read table of length %ld", length);
+    return Error("Failed to read table of length %zu", length);
   }
 
   this->m_data = data;

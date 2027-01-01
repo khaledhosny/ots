@@ -162,11 +162,18 @@ class OTSStream {
   uint32_t chksum_;
 };
 
-#ifdef __GCC__
-#define MSGFUNC_FMT_ATTR __attribute__((format(printf, 2, 3)))
+// Let the compiler check printf-style arguments. The indices count the implicit
+// |this| of member functions; |args_| is 0 for functions taking a va_list.
+#ifdef __GNUC__
+#define OTS_PRINTF_ATTR(format_, args_) \
+  __attribute__((format(printf, format_, args_)))
 #else
-#define MSGFUNC_FMT_ATTR
+#define OTS_PRINTF_ATTR(format_, args_)
 #endif
+
+// Expands to nothing. Kept because existing overrides of OTSContext::Message
+// have it before |override|, where GCC does not accept an attribute.
+#define MSGFUNC_FMT_ATTR
 
 enum TableAction {
   TABLE_ACTION_DEFAULT,  // Use OTS's default action for that table
@@ -197,7 +204,8 @@ class OTSContext {
     //   level: the severity of the generated message:
     //     0: error messages in case OTS fails to sanitize the font.
     //     1: warning messages about issue OTS fixed in the sanitized font.
-    virtual void Message(int level OTS_UNUSED, const char *format OTS_UNUSED, ...) MSGFUNC_FMT_ATTR {}
+    OTS_PRINTF_ATTR(3, 4)
+    virtual void Message(int level OTS_UNUSED, const char *format OTS_UNUSED, ...) {}
 
     // This function will be called when OTS needs to decide what to do for a
     // font table.
